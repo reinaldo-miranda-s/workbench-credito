@@ -1,0 +1,6 @@
+# Fim de linha sempre LF, em qualquer sistema. Sem isso o Git para Windows troca
+# para CRLF ao clonar, e o script de quebras (testes/quebrar-regras.js) deixa de
+# achar os trechos de código que ocupam mais de uma linha.
+* text=auto eol=lf
+*.png binary
+*.xlsx binary
