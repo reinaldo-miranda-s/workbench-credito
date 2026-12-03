@@ -1,0 +1,451 @@
+/* Workbench de Crédito Atacado
+   Ferramenta de trabalho: densa, sóbria, sem enfeite.
+
+   Acessibilidade (WCAG 2.2, níveis A e AA) que depende deste arquivo:
+   - texto com contraste de pelo menos 4,5:1 e borda de campo com pelo menos 3:1;
+   - foco sempre visível (contorno de 2 px);
+   - etapa e atraso nunca dependem só de cor: vêm com o nome e uma marca de formato;
+   - tamanhos em rem, para acompanhar a fonte que a pessoa configurou no navegador;
+   - em 320 px de largura (zoom de 400%) a página vira uma coluna, sem rolar para os lados;
+   - no alto contraste do sistema, o que está selecionado continua diferente do que tem foco. */
+
+:root {
+  --fundo: #f3f4f6;
+  --superficie: #ffffff;
+  --tinta: #171a1f;            /* texto */
+  --tinta-2: #55606d;          /* texto de apoio: 6,4:1 no branco, 5,8:1 no fundo */
+  --linha: #e0e4e9;            /* divisórias, só decoração */
+  --borda-campo: #7c8693;      /* contorno de campos e botões: 3,7:1 no branco */
+  --marinho: #17324d;          /* ação principal e seleção */
+  --marinho-escuro: #0e2236;
+  --marinho-claro: #edf2f8;
+  --foco: #2f6fed;             /* contorno de foco: 4,5:1 no branco */
+
+  --recebida: #5f6b78;
+  --recebida-fundo: #eef0f3;
+  --analise: #1f5fc4;
+  --analise-fundo: #e9f0fc;
+  --documentos: #a15c00;
+  --documentos-fundo: #fdf2dd;
+  --concluida: #1b7a48;
+  --concluida-fundo: #e7f4ec;
+  --atraso: #b3261e;
+  --atraso-fundo: #fcecea;
+
+  --raio: 6px;
+  --pequeno: 0.8125rem;        /* 13 px */
+  --miudo: 0.78rem;            /* 12,5 px: o menor texto da tela */
+  --fonte: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--fundo);
+  color: var(--tinta);
+  font: 0.875rem/1.5 var(--fonte);
+  font-variant-numeric: tabular-nums;
+}
+
+h1, h2, h3, p, ul, ol, dl, dd, fieldset, legend { margin: 0; padding: 0; }
+h1 { font-size: 1.375rem; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
+h2 { font-size: 1rem; line-height: 1.4; font-weight: 600; }
+h3 { font-size: 0.875rem; line-height: 1.4; font-weight: 600; margin: 22px 0 8px; }
+ul, ol { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+code { font-family: var(--mono); font-size: var(--miudo); background: var(--fundo); padding: 1px 5px; border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+strong { font-weight: 600; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+/* Foco: o mesmo contorno em tudo o que recebe foco, inclusive títulos que o recebem por código. */
+:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+main:focus { outline: none; }
+/* Título que recebe foco por código: o contorno abraça o texto, não a linha inteira. */
+:is(h1, h2)[tabindex="-1"] { width: fit-content; }
+
+/* Texto só para leitor de tela. */
+.so-leitor {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+.pular {
+  position: absolute; left: 8px; top: -64px;
+  background: var(--marinho); color: #fff; padding: 8px 12px; border-radius: var(--raio);
+  text-decoration: none; z-index: 10;
+}
+.pular:focus { top: 8px; }
+
+.sem-script { padding: 24px; text-align: center; }
+
+/* ---------- Topo ---------- */
+
+.topo { background: var(--superficie); border-bottom: 1px solid var(--linha); }
+.topo__dentro {
+  max-width: 1240px; margin: 0 auto; padding: 0 24px;
+  display: flex; align-items: center; gap: 8px 28px; min-height: 56px; flex-wrap: wrap;
+}
+.marca { font-size: 0.9375rem; font-weight: 600; }
+.marca span { font-weight: 400; color: var(--tinta-2); }
+
+.areas { display: flex; gap: 4px; align-self: stretch; }
+.areas a {
+  display: flex; align-items: center; padding: 0 14px; min-height: 44px;
+  color: var(--tinta-2); text-decoration: none; font-weight: 600;
+  border-bottom: 3px solid transparent; margin-bottom: -1px;
+}
+.areas a:hover { color: var(--tinta); }
+.areas a[aria-current="page"] { color: var(--marinho); border-bottom-color: var(--marinho); }
+
+.topo__direita { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.relogio {
+  background: var(--superficie); border: 1px solid var(--borda-campo); border-radius: var(--raio);
+  padding: 5px 10px; font-size: var(--pequeno); color: var(--tinta-2);
+}
+.relogio strong { color: var(--tinta); margin-left: 4px; }
+.relogio:hover { background: var(--fundo); }
+.relogio--simulando { background: var(--documentos-fundo); border-color: var(--documentos); color: var(--tinta); }
+
+/* ---------- Avisos de topo ---------- */
+
+.faixa {
+  display: flex; align-items: center; justify-content: center; gap: 8px 16px; flex-wrap: wrap;
+  padding: 10px 24px; border-top: 1px solid;
+}
+.faixa--simulacao { background: var(--documentos-fundo); border-color: #ecd49f; }
+.faixa--alerta { background: var(--atraso-fundo); border-color: #f0c4bf; }
+
+/* ---------- Página ---------- */
+
+main { max-width: 1240px; margin: 0 auto; padding: 24px 24px 8px; }
+
+.cabecalho { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin-bottom: 20px; }
+.cabecalho p { color: var(--tinta-2); margin-top: 2px; max-width: 720px; }
+
+.perfil { font-size: var(--pequeno); color: var(--tinta-2); display: flex; align-items: center; gap: 8px; }
+.perfil select { width: auto; font-weight: 600; font-family: var(--mono); color: var(--tinta); }
+
+.colunas { display: grid; gap: 20px; align-items: start; }
+.colunas--pedido { grid-template-columns: minmax(340px, 460px) minmax(0, 1fr); }
+.colunas--fila { grid-template-columns: minmax(300px, 370px) minmax(0, 1fr); }
+
+.painel { background: var(--superficie); border: 1px solid var(--linha); border-radius: 8px; padding: 20px; min-width: 0; }
+.painel > h2 { margin-bottom: 14px; }
+
+.contagem {
+  display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px;
+  background: var(--fundo); color: var(--tinta-2); font-size: var(--miudo); line-height: 1.6; font-weight: 600; vertical-align: 1px;
+}
+
+.vazio { color: var(--tinta-2); text-align: center; padding: 28px 12px; display: grid; gap: 12px; justify-items: center; }
+.vazio .acoes { margin-top: 0; justify-content: center; }
+.apagado { color: var(--tinta-2); }
+
+.codigo { font-family: var(--mono); font-size: var(--miudo); color: var(--tinta-2); letter-spacing: 0.01em; }
+
+/* ---------- Formulários ---------- */
+
+.campo { margin-bottom: 16px; }
+.campo > label, .campo > legend, .rotulo { display: block; font-size: var(--pequeno); font-weight: 600; margin-bottom: 6px; }
+
+select, textarea, input[type="date"], input[type="search"] {
+  width: 100%; background: var(--superficie);
+  border: 1px solid var(--borda-campo); border-radius: var(--raio);
+  padding: 7px 10px; line-height: 1.45;
+}
+textarea { resize: vertical; display: block; }
+select:hover, textarea:hover, input:hover { border-color: var(--tinta); }
+
+/* Erro: mensagem em texto, barra à esquerda e borda mais grossa. A cor só reforça. */
+.campo--erro { border-left: 4px solid var(--atraso); padding-left: 12px; }
+.campo--erro select, .campo--erro textarea, .campo--erro input[type="date"] { border: 2px solid var(--atraso); }
+.erro { color: var(--atraso); font-size: var(--pequeno); font-weight: 600; margin-bottom: 6px; }
+
+.resumo-de-erros { border: 2px solid var(--atraso); border-radius: var(--raio); padding: 12px 14px; margin-bottom: 16px; }
+.resumo-de-erros h3 { margin: 0 0 6px; }
+.resumo-de-erros ul { display: grid; gap: 4px; }
+.resumo-de-erros .link { color: var(--atraso); text-align: left; padding: 3px 0; }
+
+.dica { color: var(--tinta-2); font-size: var(--miudo); margin-bottom: 6px; }
+.campo > label + .dica, .campo > legend + .dica { margin-top: -2px; }
+.dica--atencao { border-left: 3px solid var(--documentos); padding-left: 8px; color: var(--tinta); margin: 8px 0 0; }
+.painel > .dica { margin: -8px 0 14px; }
+
+.marca-campo { font-weight: 400; color: var(--tinta-2); }
+
+/* Rádio de verdade, visível, dentro de uma caixa clicável. */
+.opcoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.opcao {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  padding: 6px 12px 6px 10px; border: 1px solid var(--borda-campo); border-radius: var(--raio);
+  background: var(--superficie); font-weight: 600; font-size: var(--pequeno);
+}
+.opcao input { margin: 0; width: 16px; height: 16px; accent-color: var(--marinho); }
+.opcao:hover { background: var(--fundo); }
+.opcao:has(input:checked) { border-color: var(--marinho); background: var(--marinho-claro); box-shadow: inset 0 0 0 1px var(--marinho); }
+.opcao:has(input:focus-visible) { outline: 2px solid var(--foco); outline-offset: 2px; }
+.opcao input:focus-visible { outline: none; }
+
+.lado-a-lado { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+.envio { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
+.envio p { color: var(--tinta-2); font-size: var(--miudo); }
+.envio strong { color: var(--tinta); }
+
+.botao {
+  display: inline-block; padding: 7px 14px; border: 1px solid var(--borda-campo); border-radius: var(--raio);
+  background: var(--superficie); color: var(--tinta); font-weight: 600; text-decoration: none; line-height: 1.45;
+}
+.botao:hover { background: var(--fundo); }
+.botao--principal { background: var(--marinho); border-color: var(--marinho); color: #fff; white-space: nowrap; }
+.botao--principal:hover { background: var(--marinho-escuro); }
+.botao--discreto { border-color: transparent; background: transparent; color: var(--tinta-2); text-decoration: underline; text-underline-offset: 3px; }
+.botao--perigo { background: var(--atraso); border-color: var(--atraso); color: #fff; }
+.botao--perigo:hover { background: #8f1d17; }
+
+.link {
+  background: none; border: 0; padding: 0; color: var(--marinho);
+  text-decoration: underline; text-underline-offset: 2px; font-weight: 600;
+}
+.link:hover { text-decoration-thickness: 2px; }
+
+.acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 20px; }
+
+.bloqueio {
+  background: var(--documentos-fundo); border: 1px solid #ecd49f; border-radius: var(--raio);
+  padding: 12px 14px; display: grid; gap: 10px; justify-items: start; margin: 4px 0 8px;
+}
+.ficha + .bloqueio { margin-top: 20px; }
+
+/* ---------- Etapas ---------- */
+
+/* Etiqueta de etapa: retangular e sem cara de botão, para não se confundir com os filtros. */
+.selo {
+  display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px 1px 7px; border-radius: 4px;
+  font-family: var(--fonte); font-size: var(--miudo); line-height: 1.6; font-weight: 600; white-space: nowrap; color: var(--tinta);
+  background: var(--recebida-fundo);
+}
+.selo::before { content: ""; width: 9px; height: 9px; flex: none; border-radius: 50%; }
+.selo--outra::before { display: none; }
+
+/* O formato da marca conta a mesma história que a cor: vazio, meio, pausado, cheio. */
+.selo--recebida::before { border: 2px solid var(--recebida); }
+.selo--analise { background: var(--analise-fundo); }
+.selo--analise::before { border: 2px solid var(--analise); background: linear-gradient(90deg, var(--analise) 50%, transparent 50%); }
+.selo--documentos { background: var(--documentos-fundo); }
+.selo--documentos::before { border-radius: 1px; background: linear-gradient(90deg, var(--documentos) 0 36%, transparent 36% 64%, var(--documentos) 64%); }
+.selo--concluida { background: var(--concluida-fundo); }
+.selo--concluida::before { background: var(--concluida); }
+
+.prazo small { font-size: var(--miudo); color: var(--tinta-2); margin-left: 6px; white-space: nowrap; }
+.prazo--atrasado small { color: var(--atraso); font-weight: 600; }
+
+/* ---------- Comercial ---------- */
+
+.cartoes { display: grid; gap: 8px; }
+.cartao {
+  display: grid; gap: 6px; justify-items: start;
+  background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio); padding: 12px 14px;
+}
+.cartao--pendente { border-left: 4px solid var(--documentos); padding-left: 11px; }
+.cartao__topo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: 100%; }
+.cartao__empresa { flex: 1; min-width: 10ch; }
+.cartao__base { font-size: var(--miudo); color: var(--tinta-2); }
+
+.confirmacao { display: grid; gap: 10px; }
+.confirmacao h2 { display: grid; gap: 2px; }
+.confirmacao__rotulo { display: inline-flex; align-items: center; gap: 8px; font-size: var(--pequeno); color: var(--concluida); }
+.confirmacao__rotulo::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--concluida); }
+.confirmacao__codigo { font-family: var(--mono); font-size: 1.75rem; line-height: 1.2; letter-spacing: -0.01em; }
+.confirmacao .ficha { margin-top: 6px; }
+.confirmacao .acoes { margin-top: 8px; }
+
+/* ---------- Riscos ---------- */
+
+#busca { margin-bottom: 10px; }
+
+/* Filtros: arredondados e com contorno, com cara de botão. O ligado ganha um "visto", não só cor. */
+.filtros { display: flex; flex-wrap: wrap; gap: 6px; }
+.filtro {
+  background: var(--superficie); border: 1px solid var(--borda-campo); border-radius: 999px;
+  padding: 3px 11px; font-size: var(--miudo); line-height: 1.6; font-weight: 600; white-space: nowrap;
+}
+.filtro span { color: var(--tinta-2); font-weight: 400; margin-left: 2px; }
+.filtro:hover { background: var(--fundo); }
+.filtro[aria-pressed="true"] { background: var(--tinta); border-color: var(--tinta); color: #fff; }
+.filtro[aria-pressed="true"] span { color: #d5dae0; }
+.filtro[aria-pressed="true"]::before {
+  content: ""; display: inline-block; width: 5px; height: 9px; margin: 0 8px 1px 2px;
+  border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+
+.recorte { color: var(--tinta-2); font-size: var(--pequeno); margin: 10px 0 6px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+
+.painel--fila { padding-bottom: 8px; }
+.fila { margin: 8px -20px 0; border-top: 1px solid var(--linha); }
+.item {
+  display: grid; gap: 2px; padding: 10px 20px 10px 16px; border-left: 4px solid transparent;
+  border-bottom: 1px solid var(--linha); color: inherit; text-decoration: none;
+}
+.fila li:last-child .item { border-bottom: 0; }
+.item:hover { background: var(--fundo); }
+.item:focus-visible { outline-offset: -2px; }
+.item[aria-current="true"] { background: var(--marinho-claro); border-left-color: var(--marinho); }
+.item__topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; }
+.item__empresa { font-weight: 600; }
+.item__base { font-size: var(--miudo); color: var(--tinta-2); }
+
+.detalhe__topo { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
+.detalhe__topo h2 { font-size: 1.125rem; line-height: 1.35; }
+.detalhe__topo h2 .codigo { display: block; font-weight: 400; }
+
+.ficha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
+.ficha dt { font-size: var(--miudo); color: var(--tinta-2); }
+.ficha dd { overflow-wrap: anywhere; }
+.ficha__larga { grid-column: 1 / -1; }
+
+.pendencia {
+  background: var(--documentos-fundo); border-left: 4px solid var(--documentos); border-radius: 0 var(--raio) var(--raio) 0;
+  padding: 10px 14px; margin-bottom: 16px; display: grid; gap: 2px;
+}
+.pendencia p + p { font-size: var(--miudo); }
+
+.mudanca { background: #f8f9fb; border: 1px solid var(--linha); border-radius: 8px; padding: 16px 18px 18px; margin-top: 20px; }
+.mudanca h3 { margin-top: 0; margin-bottom: 12px; }
+
+.feito {
+  background: var(--concluida-fundo); border-left: 4px solid var(--concluida); border-radius: 0 var(--raio) var(--raio) 0;
+  padding: 8px 12px; margin-bottom: 14px; font-weight: 600;
+}
+
+.atalhos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.atalho {
+  background: var(--superficie); border: 1px solid var(--borda-campo); border-radius: 999px;
+  padding: 3px 11px; font-size: var(--miudo); line-height: 1.6; text-align: left;
+}
+.atalho::before { content: "+ "; color: var(--tinta-2); }
+.atalho:hover { background: var(--fundo); }
+
+.historico li {
+  display: grid; grid-template-columns: 9.5em minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline;
+  padding: 9px 0; border-top: 1px solid var(--linha);
+}
+.historico__quando { color: var(--tinta-2); }
+.historico__oque { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.historico__quem { font-family: var(--mono); font-size: var(--miudo); color: var(--tinta-2); }
+/* Evento cancelado ou não reconhecido nunca vai valer: riscado, com o porquê escrito ao lado.
+   O evento futuro não é riscado, só leva o porquê. */
+.nao-vale .selo, .nao-vale .historico__motivo { text-decoration: line-through; }
+.ressalva {
+  display: inline-block; border: 1px solid var(--borda-campo); border-radius: 4px; padding: 0 6px;
+  font-size: var(--miudo); line-height: 1.5; background: var(--superficie);
+}
+.ressalva--atual { border-color: var(--marinho); color: var(--marinho); font-weight: 600; }
+
+/* ---------- Gestão ---------- */
+
+.indicadores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+.indicador {
+  display: grid; gap: 2px; text-align: left; background: var(--superficie);
+  border: 1px solid var(--borda-campo); border-radius: 8px; padding: 16px 18px 14px;
+}
+.indicador:hover { background: var(--fundo); }
+.indicador[aria-pressed="true"] { border-color: var(--marinho); box-shadow: inset 0 0 0 2px var(--marinho); background: var(--marinho-claro); }
+.indicador__rotulo { font-size: var(--pequeno); font-weight: 600; color: var(--tinta-2); }
+.indicador__valor { font-size: 2.5rem; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; }
+.indicador__detalhe { font-size: var(--pequeno); color: var(--tinta-2); }
+
+.lista__topo { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+
+/* Em tela estreita a tabela mantém a largura e rola dentro da própria moldura; a página não. */
+.rolagem { overflow-x: auto; margin: 0 -20px -12px; }
+table { width: 100%; min-width: 46rem; border-collapse: collapse; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--linha); vertical-align: top; font-weight: 400; }
+thead th { font-size: var(--miudo); font-weight: 600; color: var(--tinta-2); padding: 8px 12px; border-bottom-color: var(--borda-campo); white-space: nowrap; }
+tr > :first-child { padding-left: 20px; }
+tr > :last-child { padding-right: 20px; }
+tbody tr:last-child > * { border-bottom: 0; }
+tbody tr:hover { background: var(--fundo); }
+/* Atraso: a barra vermelha acompanha o texto "N dias de atraso" da coluna do prazo. */
+tr.atrasada > :first-child { box-shadow: inset 4px 0 0 var(--atraso); }
+td .prazo small { display: block; margin-left: 0; }
+
+/* ---------- Diálogos ---------- */
+
+dialog {
+  border: 0; padding: 0; border-radius: 10px; background: var(--superficie); color: var(--tinta);
+  width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px);
+  box-shadow: 0 16px 48px rgba(16, 24, 40, 0.24);
+}
+dialog:has(.dialogo__dentro--largo) { width: min(780px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgba(23, 26, 31, 0.5); }
+.dialogo__dentro { padding: 24px; }
+.dialogo__dentro > h2 { font-size: 1.125rem; line-height: 1.35; margin-bottom: 8px; }
+.dialogo__dentro > p { color: var(--tinta-2); }
+.dialogo__dentro > .feito { color: var(--tinta); margin: 8px 0; }
+.dialogo__dentro > .pergunta { color: var(--tinta); font-weight: 600; margin-top: 20px; }
+.pergunta + .acoes { margin-top: 10px; }
+.dialogo__dentro .campo { margin: 16px 0 0; }
+.dialogo__dentro h3:first-of-type { margin-top: 16px; }
+
+.lista-simples { display: grid; gap: 8px; margin-top: 8px; }
+.lista-simples > li { padding-left: 14px; position: relative; }
+.lista-simples > li::before { content: ""; position: absolute; left: 0; top: 0.6em; width: 5px; height: 5px; border-radius: 50%; background: var(--tinta-2); }
+.lista-simples ul { margin-top: 4px; display: grid; gap: 2px; color: var(--tinta-2); }
+
+.rodape { max-width: 1240px; margin: 0 auto; padding: 16px 24px 32px; color: var(--tinta-2); font-size: var(--miudo); }
+
+/* ---------- Telas estreitas e zoom alto ---------- */
+
+@media (max-width: 960px) {
+  .colunas--pedido, .colunas--fila { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Em tela larga a fila fica presa ao lado do pedido e rola por dentro: com um histórico
+   comprido aberto, ela não some lá em cima. app.js guarda e devolve a posição dessa rolagem. */
+@media (min-width: 961px) {
+  .painel--fila { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+}
+
+@media (max-width: 640px) {
+  main { padding: 16px 16px 8px; }
+  .topo__dentro { padding: 8px 16px 0; }
+  /* O topo vira três linhas na mesma ordem do HTML: o que vem antes no Tab aparece antes na tela. */
+  .areas { width: 100%; }
+  .topo__direita { margin: 0 0 8px; }
+  .faixa { padding: 10px 16px; }
+  /* Indicador em uma linha: nome e explicação à esquerda, número à direita. */
+  .indicadores { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .indicador { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 10px 14px; }
+  .indicador__valor { grid-column: 2; grid-row: 1 / span 2; font-size: 1.75rem; }
+  .lado-a-lado { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .ficha { grid-template-columns: minmax(0, 1fr); }
+  .historico li { grid-template-columns: minmax(0, 1fr); }
+  .envio { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .rodape { padding: 16px 16px 24px; }
+}
+
+/* Alto contraste do sistema (Windows): o navegador troca as cores da página pelas do
+   sistema e desliga as sombras, então fundo e sombra deixam de marcar o que está selecionado.
+   Aqui a seleção vira borda na cor de destaque do sistema. O contorno (outline) fica só para
+   o foco, para uma coisa não se confundir com a outra. */
+@media (forced-colors: active) {
+  /* A borda transparente passaria a aparecer em todos; na cor do fundo ela continua invisível.
+     No menu ela deixa de avançar 1 px sobre a linha do topo, que senão ficaria interrompida. */
+  .areas a { border-bottom-color: Canvas; margin-bottom: 0; }
+  .item { border-left-color: Canvas; }
+  .areas a[aria-current="page"] { border-bottom-color: Highlight; }
+  .item[aria-current="true"] { border-left-color: Highlight; }
+  .filtro[aria-pressed="true"], .opcao:has(input:checked) { border-color: Highlight; }
+  /* Sem a sombra, a borda do indicador ligado engrossa para fora, sem mexer no conteúdo. */
+  .indicador[aria-pressed="true"] { border: 3px solid Highlight; margin: -2px; }
+  /* As marcas de etapa são feitas de cor de fundo, que some aqui. Fica o nome da etapa. */
+  .selo::before, .confirmacao__rotulo::before { display: none; }
+}

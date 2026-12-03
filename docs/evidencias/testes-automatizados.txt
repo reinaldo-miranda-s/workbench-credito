@@ -1,0 +1,215 @@
+Workbench de Crédito Atacado - saída dos testes automatizados
+Executado em 03/12/2026 19:14, com Node v24.14.0 e Microsoft Edge 158.0.4370.45, no Windows 11.
+Para repetir: npm test, npm run test:interface (depois de npm install) e npm run test:quebras.
+
+================ npm test ================
+
+> workbench-credito@1.0.0 test
+> node --test testes/dominio.test.js testes/armazenamento.test.js testes/carga.test.js
+
+▶ Armazenamento
+  ✔ sem nada gravado começa vazio e sem aviso (1.4513ms)
+  ✔ o que foi gravado volta igual depois de recarregar a página (0.3368ms)
+  ✔ conteúdo ilegível não derruba a aplicação: começa vazio, avisa e guarda o original à parte (1.0745ms)
+  ✔ conteúdo em formato que a aplicação não conhece também é tratado como ilegível (0.2341ms)
+  ✔ registro gravado com uma posição vazia na lista de pedidos é tratado como ilegível, em vez de entrar na conta (0.1977ms)
+  ✔ registro gravado com um pedido sem prazo é tratado como ilegível, em vez de entrar na conta (0.2047ms)
+  ✔ registro gravado com um evento sem o pedido a que pertence é tratado como ilegível, em vez de entrar na conta (0.1344ms)
+  ✔ se o navegador parar de gravar no meio do uso, o que foi registrado continua valendo em memória (0.2911ms)
+  ✔ navegador que não deixa gravar: segue em memória e avisa (0.1924ms)
+  ✔ navegador sem armazenamento nenhum: segue em memória e avisa (0.2482ms)
+  ✔ quem lê recebe uma cópia: alterar o resultado não muda o que está guardado (0.1996ms)
+  ✔ limpar apaga os registros criados na aplicação (0.1823ms)
+  ✔ perfil e rascunho ficam guardados à parte e sobrevivem ao recarregar e ao limpar (0.1328ms)
+  ✔ preferências ilegíveis voltam vazias em vez de quebrar (0.1089ms)
+✔ Armazenamento (6.1555ms)
+✔ a planilha em dados/ é exatamente a que gerou a carga (1.3429ms)
+✔ js/carga.js é exatamente o que o conversor gera a partir da planilha (148.9176ms)
+▶ Tratamento da carga
+  ✔ a data de referência é a da aba Configuracao: 01/12/2026 (0.6663ms)
+  ✔ linha repetida com o mesmo solicitacao_id não vira outro pedido: 14 linhas, 12 pedidos (0.6287ms)
+  ✔ as linhas repetidas ficam anotadas no relatório de tratamento (0.1357ms)
+  ✔ repetição com conteúdo diferente mantém a primeira linha e avisa que diverge (0.2721ms)
+  ✔ empresa_id com espaços e minúsculas (" emp-003 ") encontra a empresa (0.658ms)
+  ✔ evento com solicitacao_id " sol-004 " é ligado à SOL-004, que fica Concluída (0.6043ms)
+  ✔ as chaves corrigidas ficam anotadas com o valor original (0.3322ms)
+  ✔ pedidos distintos da mesma empresa continuam separados (0.5315ms)
+  ✔ evento de pedido que não existe é ignorado e anotado (0.568ms)
+  ✔ pedido de empresa que não está no cadastro continua na lista e é anotado (0.3682ms)
+  ✔ a carga preparada leva o nome do arquivo de origem, para a tela poder mostrar (0.171ms)
+  ✔ os perfis simulados são os que aparecem na base (0.1505ms)
+✔ Tratamento da carga (7.2843ms)
+▶ Etapa atual
+  ✔ etapa de cada pedido da carga em 01/12/2026 (0.3212ms)
+  ✔ evento cancelado não altera a etapa: SOL-002 segue Em análise (0.1528ms)
+  ✔ evento posterior à referência não altera a etapa: SOL-005 segue Recebida (0.1139ms)
+  ✔ o evento futuro passa a valer no dia dele (03/12), não antes (0.3226ms)
+  ✔ sem evento válido a etapa é Recebida (0.1436ms)
+  ✔ empate na data: vale o maior evento_id, não a ordem das linhas (0.0913ms)
+  ✔ o maior evento_id é pelo número: EVT-10 vence EVT-9 (0.0789ms)
+  ✔ no mesmo dia vale o horário mais tarde, mesmo com evento_id menor (0.0728ms)
+  ✔ evento no próprio dia da referência vale, qualquer que seja a hora (0.0887ms)
+  ✔ evento com etapa fora da lista não é aplicado (0.1116ms)
+✔ Etapa atual (1.7203ms)
+▶ Indicadores
+  ✔ carga em 01/12/2026: 12 pedidos, 9 abertos, 3 aguardando documentos, 4 em atraso (0.5623ms)
+  ✔ contagem por etapa: 2 recebidas, 4 em análise, 3 aguardando documentos, 3 concluídas (0.1616ms)
+  ✔ os atrasados são SOL-001, SOL-002, SOL-007 e SOL-009 (0.1204ms)
+  ✔ prazo igual à referência não é atraso; no dia seguinte passa a ser (0.2525ms)
+  ✔ pedido concluído com prazo vencido não conta como atraso (SOL-008) (0.1016ms)
+  ✔ prioridade não entra na conta do atraso (0.2081ms)
+  ✔ dias de atraso contam do prazo até a referência (0.3887ms)
+  ✔ indicadores quando a data de referência avança (0.4007ms)
+  ✔ dos 4 atrasados, 3 estão com Riscos e 1 espera o Comercial (0.1159ms)
+  ✔ tempo na etapa atual conta da entrada na etapa (ou da abertura) até a referência (0.8689ms)
+  ✔ pendência atual mostra o motivo, quem pediu e com quem está (0.2446ms)
+  ✔ fila: abertas por prazo, prioridade desempata, concluídas no fim (0.2852ms)
+✔ Indicadores (4.0281ms)
+▶ Novo pedido
+  ✔ recebe o próximo identificador, a data de referência e começa em Recebida (0.5401ms)
+  ✔ aparece nos indicadores na hora: 13 pedidos, 10 abertos (0.2568ms)
+  ✔ dois pedidos seguidos não repetem identificador (0.1196ms)
+  ✔ pedido em branco é recusado e aponta cada campo que falta (0.084ms)
+  ✔ recusa empresa que não está no cadastro (0.0768ms)
+  ✔ recusa tipo fora da lista (0.0466ms)
+  ✔ recusa descrição só com espaços (0.0416ms)
+  ✔ recusa prioridade fora da lista (0.0437ms)
+  ✔ recusa prazo com data que não existe (0.1407ms)
+  ✔ recusa sem perfil comercial (0.1362ms)
+  ✔ descrição curta é aceita: o case pede o campo preenchido, não um tamanho (0.1337ms)
+  ✔ prazo que já passou é aceito e o pedido nasce em atraso: a regra vale para pedido novo (0.1858ms)
+  ✔ o próximo identificador vem do maior número já usado, não da quantidade de registros (0.2631ms)
+  ✔ prazo no próprio dia da abertura é aceito e não nasce atrasado (0.1387ms)
+  ✔ pedido novo entra em atraso quando a referência passa do prazo (0.1671ms)
+  ✔ descrição é gravada sem espaços nas pontas (0.0658ms)
+✔ Novo pedido (2.7567ms)
+▶ Mudança de etapa
+  ✔ gera evento com a data de referência e o perfil, e a etapa muda (0.4339ms)
+  ✔ entrar em Aguardando documentos com motivo "" é recusado (0.2137ms)
+  ✔ entrar em Aguardando documentos com motivo "   " é recusado (0.1624ms)
+  ✔ com motivo, a pendência aparece e o indicador sobe para 4 (0.3136ms)
+  ✔ as outras etapas aceitam mudança sem motivo (0.3251ms)
+  ✔ mudar para a etapa em que o pedido já está é recusado (0.1604ms)
+  ✔ etapa fora da lista é recusada (0.1194ms)
+  ✔ pedido inexistente e mudança sem perfil são recusados (0.143ms)
+  ✔ concluir tira o pedido dos abertos e do atraso (0.7722ms)
+  ✔ pedido concluído pode ser reaberto e volta a contar (0.1913ms)
+  ✔ entre eventos novos vale a ordem de criação, mesmo todos com a mesma data (0.3919ms)
+  ✔ evento criado na aplicação vale depois de todos os da carga, inclusive do EVT-014 (0.1322ms)
+  ✔ pedido criado na aplicação também muda de etapa (0.1911ms)
+✔ Mudança de etapa (3.8421ms)
+▶ Datas
+  ✔ diferença em dias corridos, sem depender de fuso (0.105ms)
+  ✔ data aparece como dia/mês/ano, sem voltar um dia por causa do fuso (0.1231ms)
+✔ Datas (0.3163ms)
+ℹ tests 81
+ℹ suites 7
+ℹ pass 81
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 540.2483
+
+================ npm run test:interface ================
+
+> workbench-credito@1.0.0 test:interface
+> node --test testes/interface.test.js
+
+▶ Entrada pelo Comercial
+  ✔ formulário vazio não é enviado: um resumo diz o que falta, cada campo repete a mensagem e nada é gravado (1222.4705ms)
+  ✔ faltando um campo só, o formulário diz qual e mantém o que já foi preenchido (639.7269ms)
+  ✔ pedido válido recebe um código único, nasce Recebida na data da base e aparece nas três telas (835.926ms)
+  ✔ o pedido sai com o perfil comercial que está escolhido (436.1259ms)
+  ✔ pedido novo com prazo que já passou é aceito e entra em atraso na hora (894.453ms)
+  ✔ ao escolher a empresa, o formulário avisa dos pedidos que ela já tem em aberto (611.4281ms)
+  ✔ o que a pessoa digita aparece como texto, nunca como HTML (827.2857ms)
+  ✔ o rascunho do formulário sobrevive a recarregar a página (490.4693ms)
+✔ Entrada pelo Comercial (6360.3764ms)
+▶ Andamento por Riscos
+  ✔ a fila abre com o que está com Riscos, do prazo mais curto para o mais longo (549.1354ms)
+  ✔ clicar de novo no filtro ligado volta para o que está com Riscos (521.997ms)
+  ✔ a busca acha o pedido pelo código ou pelo nome da empresa, sem tirar o cursor do campo (341.4232ms)
+  ✔ a busca ignora acentos e maiúsculas (309.4033ms)
+  ✔ a busca aceita texto escrito por composição, como no teclado do celular (442.0312ms)
+  ✔ quando o pedido procurado está fora do filtro, a busca oferece procurar em todas (370.6708ms)
+  ✔ busca sem resultado diz o que aconteceu e oferece limpar (383.0805ms)
+  ✔ a fila tem rolagem própria e fica onde estava quando um pedido é aberto (457.4225ms)
+  ✔ a ficha separa com quem está o pedido de há quanto tempo ele está na etapa (306.3456ms)
+  ✔ mover para Aguardando documentos sem motivo é bloqueado e nada é registrado (537.3425ms)
+  ✔ o erro de um pedido não aparece no formulário de outro (502.0444ms)
+  ✔ o atalho de motivo frequente escreve no campo e deixa o cursor no fim do texto (547.4471ms)
+  ✔ com motivo, a mudança entra no histórico com data e perfil, e o Comercial vê o que falta (740.8034ms)
+  ✔ concluir tira o pedido de abertas, de aguardando documentos e de em atraso (439.2356ms)
+  ✔ qualquer mudança de etapa é aceita se for registrada, inclusive reabrir uma concluída (405.1128ms)
+✔ Andamento por Riscos (6855.1021ms)
+▶ Gestão
+  ✔ indicadores da carga em 01/12/2026: 9 abertas, 3 aguardando documentos, 4 em atraso (364.6007ms)
+  ✔ cada indicador filtra a tabela para exatamente os pedidos que ele conta (601.1696ms)
+  ✔ clicar de novo no indicador ligado volta para a lista completa (444.5106ms)
+  ✔ filtro por etapa mostra só os pedidos daquela etapa (346.6945ms)
+  ✔ prazo igual à data de referência não é atraso: SOL-003 e SOL-010 vencem hoje (332.2266ms)
+  ✔ o detalhe aberto pela gestão é só consulta e leva para Riscos (411.9212ms)
+✔ Gestão (2501.793ms)
+▶ Tratamento da carga
+  ✔ linha repetida não conta duas vezes: 14 linhas da planilha, 12 pedidos (518.2466ms)
+  ✔ identificador com espaço e caixa diferente é relacionado: SOL-003 acha a empresa e SOL-004 acha o evento (496.3777ms)
+  ✔ evento cancelado não altera a etapa: SOL-002 continua Em análise e o histórico mostra por quê (662.0958ms)
+  ✔ evento futuro não altera a etapa na data da base e passa a valer quando a data chega (840.7148ms)
+  ✔ evento registrado na aplicação fica depois de todos os da carga, e o histórico marca qual define a etapa (651.5602ms)
+  ✔ a simulação só anda para frente: dia anterior à base é recusado e o campo mantém o que foi digitado (492.9227ms)
+  ✔ último evento vigente define a etapa: SOL-001 está Em análise pelo EVT-015 (520.8021ms)
+✔ Tratamento da carga (4183.6339ms)
+▶ Persistência
+  ✔ o que foi criado continua lá depois de recarregar a página (1230.9899ms)
+  ✔ restaurar a carga inicial apaga só o que foi criado na aplicação e confirma na própria janela (1111.9048ms)
+  ✔ durante a simulação de data não dá para restaurar a carga: é só leitura (850.6026ms)
+  ✔ outra aba aberta vê a mudança sem precisar recarregar (708.5294ms)
+  ✔ com a gravação bloqueada pelo navegador, a aplicação avisa uma vez e segue funcionando em memória (803.1371ms)
+✔ Persistência (4705.9146ms)
+▶ Acessibilidade
+  ✔ axe-core não encontra violação em nenhuma tela, estado de erro ou diálogo (3338.1054ms)
+  ✔ com o mouse em cima, o link da tabela mantém contraste de pelo menos 4,5:1 (335.2336ms)
+  ✔ campo obrigatório vazio só é anunciado como inválido depois de um envio recusado (428.6266ms)
+  ✔ a jornada inteira funciona só com o teclado (733.3969ms)
+  ✔ "Ir para o conteúdo" leva o foco ao conteúdo sem trocar de tela (353.9388ms)
+  ✔ o foco não se perde quando a tela é redesenhada (556.2657ms)
+  ✔ voltar no navegador leva o foco para o título do pedido que ficou na tela (554.5247ms)
+  ✔ clicar fora fecha a janela, mas arrastar de dentro para fora (selecionando um texto) não fecha (567.5043ms)
+  ✔ em 320 px de largura (zoom de 400%) a página não rola para os lados (495.8303ms)
+  ✔ em tela estreita, o que vem antes no Tab também aparece antes na tela (354.3527ms)
+  ✔ com o espaçamento de texto da WCAG 1.4.12 em 320 px, nada é cortado nem rola para os lados (519.9061ms)
+  ✔ no alto contraste do sistema, o que está selecionado não se confunde com o que tem foco (578.2706ms)
+✔ Acessibilidade (8817.166ms)
+ℹ tests 53
+ℹ suites 6
+ℹ pass 53
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 34254.3529
+
+================ npm run test:quebras ================
+
+> workbench-credito@1.0.0 test:quebras
+> node testes/quebrar-regras.js
+
+acusou   Prazo igual à referência não é atraso  (12 testes vermelhos)
+acusou   Aberto é qualquer etapa diferente de Concluída  (11 testes vermelhos)
+acusou   Evento cancelado não altera a etapa  (13 testes vermelhos)
+acusou   Evento posterior à referência não altera a etapa  (10 testes vermelhos)
+acusou   Evento do próprio dia da referência vale  (10 testes vermelhos)
+acusou   No empate de data vale o maior evento_id  (2 testes vermelhos)
+acusou   Identificadores são normalizados antes de relacionar as abas  (13 testes vermelhos)
+acusou   Linha repetida com o mesmo solicitacao_id não conta duas vezes  (12 testes vermelhos)
+acusou   Entrar em Aguardando documentos exige motivo  (2 testes vermelhos)
+acusou   Pedido novo abre na data de referência  (1 teste vermelho)
+acusou   Evento novo recebe a data de referência  (2 testes vermelhos)
+acusou   Eventos criados na aplicação vêm depois de todos os da carga  (7 testes vermelhos)
+acusou   Pedido novo passa pelas mesmas regras da carga (atraso inclusive)  (6 testes vermelhos)
+acusou   Identificador novo vem do maior número já usado, não da quantidade  (1 teste vermelho)
+acusou   Número de evento descartado da carga não é reaproveitado  (1 teste vermelho)
+acusou   Hipótese: na fila, a prioridade só desempata pedidos de mesmo prazo  (1 teste vermelho)
+
+As 16 quebras foram acusadas pelos testes.

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workbench de Crédito Atacado</title>
+  <meta name="description" content="Case: entrada de solicitações de crédito pelo Comercial, andamento por Riscos e visão de Gestão. Dados fictícios.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2317324d'/%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%23fff' stroke-width='1.8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+  <a class="pular" href="#tela" data-acao="pular-para-conteudo">Ir para o conteúdo</a>
+
+  <header class="topo">
+    <div class="topo__dentro">
+      <p class="marca">Workbench de Crédito <span>Atacado</span></p>
+      <nav class="areas" aria-label="Áreas">
+        <a href="#/comercial" id="area-comercial">Comercial</a>
+        <a href="#/riscos" id="area-riscos">Riscos</a>
+        <a href="#/gestao" id="area-gestao">Gestão</a>
+      </nav>
+      <div class="topo__direita">
+        <button type="button" class="relogio" id="relogio" data-acao="abrir-data" aria-haspopup="dialog"></button>
+        <button type="button" class="botao botao--discreto" id="abrir-dados" data-acao="abrir-dados" aria-haspopup="dialog">Sobre os dados</button>
+      </div>
+    </div>
+    <!-- Avisos. São dois lugares porque a faixa da simulação é redesenhada a cada mudança
+         e o alerta de gravação não pode ser: inserido de novo, o leitor de tela repetiria. -->
+    <div id="faixa-de-simulacao"></div>
+    <div id="aviso-de-armazenamento"></div>
+  </header>
+
+  <!-- As três telas são desenhadas aqui por js/telas.js. -->
+  <main id="tela" tabindex="-1"></main>
+
+  <footer class="rodape">
+    Dados fictícios, criados para o case. O que você registrar aqui fica só neste navegador.
+  </footer>
+
+  <dialog id="dialogo" aria-labelledby="titulo-dialogo"></dialog>
+
+  <!-- Região de status: o leitor de tela fala o que mudou sem tirar o foco do lugar. -->
+  <p id="anuncio" class="so-leitor" role="status"></p>
+
+  <noscript><p class="sem-script">Esta aplicação precisa de JavaScript para funcionar.</p></noscript>
+
+  <!-- Scripts comuns, sem módulos nem build: o arquivo abre direto do disco e a ordem abaixo é a ordem de leitura. -->
+  <script src="js/carga.js"></script>          <!-- cópia fiel da planilha -->
+  <script src="js/dominio.js"></script>        <!-- regras do case -->
+  <script src="js/armazenamento.js"></script>  <!-- gravação no navegador -->
+  <script src="js/telas.js"></script>          <!-- o que aparece -->
+  <script src="js/app.js"></script>            <!-- o que acontece -->
+</body>
+</html>

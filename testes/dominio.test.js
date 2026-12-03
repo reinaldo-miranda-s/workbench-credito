@@ -1,0 +1,533 @@
+// Regras do case, testadas sem navegador.
+// Os valores esperados foram calculados à mão a partir da planilha
+// (a tabela está em docs/evidencias.md), não pelo código que está sendo testado.
+// Rodar: npm test
+
+const { describe, test } = require('node:test');
+const assert = require('node:assert/strict');
+
+const CARGA_BRUTA = require('../js/carga.js');
+const D = require('../js/dominio.js');
+
+const REF = '2026-12-01';
+const carga = D.prepararCarga(CARGA_BRUTA);
+
+const semRegistros = () => ({ solicitacoes: [], eventos: [] });
+const situacao = (registros = semRegistros(), referencia = REF) =>
+  D.situacaoDasSolicitacoes(carga, registros, referencia);
+const pedido = (id, registros, referencia) =>
+  situacao(registros, referencia).find((s) => s.solicitacao_id === id);
+const indicadores = (registros, referencia) => D.calcularIndicadores(situacao(registros, referencia));
+const contexto = (registros, referencia = REF) => ({ carga, registros, dataReferencia: referencia });
+
+// Carga mínima para os casos que a planilha não traz (empate de data, pedido sem evento etc.).
+function cargaDeTeste(solicitacoes, eventos = []) {
+  return D.prepararCarga({
+    data_referencia: REF,
+    empresas: [{ linha: 2, empresa_id: 'EMP-001', nome_fantasia: 'Empresa Ficticia 01', segmento: 'Servicos' }],
+    solicitacoes: solicitacoes.map((s, i) => ({
+      linha: i + 2, empresa_id: 'EMP-001', tipo: 'Revisao', descricao: 'Pedido de teste', prioridade: 'Normal',
+      data_abertura: '2026-11-23', prazo_desejado: '2026-12-10', comercial_id: 'COM-01', ...s,
+    })),
+    eventos: eventos.map((e, i) => ({
+      linha: i + 2, motivo: '', situacao_evento: 'Vigente', riscos_id: 'RIS-01', ...e,
+    })),
+  });
+}
+const etapaEm = (cargaPreparada, id, referencia = REF) =>
+  D.situacaoDasSolicitacoes(cargaPreparada, semRegistros(), referencia).find((s) => s.solicitacao_id === id).etapa;
+
+const pedidoValido = {
+  empresa_id: 'EMP-001', tipo: 'REVISAO', descricao: 'Revisão do limite de capital de giro',
+  prioridade: 'ALTA', prazo_desejado: '2026-12-05', comercial_id: 'COM-02',
+};
+
+// Faz o papel do armazenamento: guarda o que as funções devolvem.
+function abrir(registros, campos = pedidoValido, referencia = REF) {
+  const resultado = D.abrirSolicitacao(campos, contexto(registros, referencia));
+  if (resultado.solicitacao) registros.solicitacoes.push(resultado.solicitacao);
+  return resultado;
+}
+function mudar(registros, dados, referencia = REF) {
+  const resultado = D.registrarEtapa({ motivo: '', riscos_id: 'RIS-01', ...dados }, contexto(registros, referencia));
+  if (resultado.evento) registros.eventos.push(resultado.evento);
+  return resultado;
+}
+
+describe('Tratamento da carga', () => {
+  test('a data de referência é a da aba Configuracao: 01/12/2026', () => {
+    assert.equal(carga.dataReferencia, '2026-12-01');
+  });
+
+  test('linha repetida com o mesmo solicitacao_id não vira outro pedido: 14 linhas, 12 pedidos', () => {
+    assert.equal(CARGA_BRUTA.solicitacoes.length, 14);
+    assert.deepEqual(carga.solicitacoes.map((s) => s.solicitacao_id), [
+      'SOL-001', 'SOL-002', 'SOL-003', 'SOL-004', 'SOL-005', 'SOL-006',
+      'SOL-007', 'SOL-008', 'SOL-009', 'SOL-010', 'SOL-011', 'SOL-012',
+    ]);
+  });
+
+  test('as linhas repetidas ficam anotadas no relatório de tratamento', () => {
+    assert.deepEqual(carga.tratamentos.repetidas, [
+      { solicitacao_id: 'SOL-002', linha: 14, identica: true },
+      { solicitacao_id: 'SOL-008', linha: 15, identica: true },
+    ]);
+  });
+
+  test('repetição com conteúdo diferente mantém a primeira linha e avisa que diverge', () => {
+    const c = cargaDeTeste([
+      { solicitacao_id: 'SOL-050', prazo_desejado: '2026-12-10' },
+      { solicitacao_id: ' sol-050', prazo_desejado: '2026-12-20' },
+    ]);
+    assert.equal(c.solicitacoes.length, 1);
+    assert.equal(c.solicitacoes[0].prazo_desejado, '2026-12-10');
+    assert.deepEqual(c.tratamentos.repetidas, [{ solicitacao_id: 'SOL-050', linha: 3, identica: false }]);
+  });
+
+  test('empresa_id com espaços e minúsculas (" emp-003 ") encontra a empresa', () => {
+    assert.equal(pedido('SOL-003').empresa.nome_fantasia, 'Empresa Ficticia 03');
+  });
+
+  test('evento com solicitacao_id " sol-004 " é ligado à SOL-004, que fica Concluída', () => {
+    const sol004 = pedido('SOL-004');
+    assert.equal(sol004.etapa, 'CONCLUIDA');
+    assert.deepEqual(sol004.historico.map((e) => e.evento_id), ['EVT-004']);
+  });
+
+  test('as chaves corrigidas ficam anotadas com o valor original', () => {
+    assert.deepEqual(carga.tratamentos.chavesNormalizadas, [
+      { aba: 'Solicitacoes', linha: 4, campo: 'empresa_id', de: ' emp-003 ', para: 'EMP-003' },
+      { aba: 'Eventos', linha: 5, campo: 'solicitacao_id', de: ' sol-004 ', para: 'SOL-004' },
+    ]);
+  });
+
+  test('pedidos distintos da mesma empresa continuam separados', () => {
+    const daEmpresa01 = situacao().filter((s) => s.empresa_id === 'EMP-001').map((s) => s.solicitacao_id);
+    assert.deepEqual(daEmpresa01, ['SOL-001', 'SOL-007']);
+  });
+
+  test('evento de pedido que não existe é ignorado e anotado', () => {
+    const c = cargaDeTeste(
+      [{ solicitacao_id: 'SOL-050' }],
+      [{ evento_id: 'EVT-900', solicitacao_id: 'SOL-999', data_evento: '2026-11-25T09:00', etapa: 'Concluida' }],
+    );
+    assert.equal(etapaEm(c, 'SOL-050'), 'RECEBIDA');
+    assert.deepEqual(c.tratamentos.eventosSemPedido, [{ evento_id: 'EVT-900', linha: 2, solicitacao_id: 'SOL-999' }]);
+  });
+
+  test('pedido de empresa que não está no cadastro continua na lista e é anotado', () => {
+    const c = cargaDeTeste([{ solicitacao_id: 'SOL-050', empresa_id: 'EMP-999' }]);
+    assert.equal(D.situacaoDasSolicitacoes(c, semRegistros(), REF)[0].empresa, null);
+    assert.deepEqual(c.tratamentos.solicitacoesSemEmpresa, [{ solicitacao_id: 'SOL-050', linha: 2, empresa_id: 'EMP-999' }]);
+  });
+
+  test('a carga preparada leva o nome do arquivo de origem, para a tela poder mostrar', () => {
+    assert.equal(carga.origem, 'Case_Recrutamento_DATABASE.xlsx');
+  });
+
+  test('os perfis simulados são os que aparecem na base', () => {
+    assert.deepEqual(carga.perfis, {
+      comercial: ['COM-01', 'COM-02', 'COM-03'],
+      riscos: ['RIS-01', 'RIS-02'],
+    });
+  });
+});
+
+describe('Etapa atual', () => {
+  test('etapa de cada pedido da carga em 01/12/2026', () => {
+    const etapas = Object.fromEntries(situacao().map((s) => [s.solicitacao_id, s.etapa]));
+    assert.deepEqual(etapas, {
+      'SOL-001': 'EM_ANALISE',
+      'SOL-002': 'EM_ANALISE',
+      'SOL-003': 'AGUARDANDO_DOCUMENTOS',
+      'SOL-004': 'CONCLUIDA',
+      'SOL-005': 'RECEBIDA',
+      'SOL-006': 'EM_ANALISE',
+      'SOL-007': 'AGUARDANDO_DOCUMENTOS',
+      'SOL-008': 'CONCLUIDA',
+      'SOL-009': 'RECEBIDA',
+      'SOL-010': 'EM_ANALISE',
+      'SOL-011': 'AGUARDANDO_DOCUMENTOS',
+      'SOL-012': 'CONCLUIDA',
+    });
+  });
+
+  test('evento cancelado não altera a etapa: SOL-002 segue Em análise', () => {
+    const sol002 = pedido('SOL-002');
+    const evt013 = sol002.historico.find((e) => e.evento_id === 'EVT-013');
+    assert.equal(sol002.etapa, 'EM_ANALISE');
+    assert.equal(evt013.aplicado, false);
+    assert.equal(evt013.porque, 'CANCELADO');
+  });
+
+  test('evento posterior à referência não altera a etapa: SOL-005 segue Recebida', () => {
+    const sol005 = pedido('SOL-005');
+    const evt014 = sol005.historico.find((e) => e.evento_id === 'EVT-014');
+    assert.equal(sol005.etapa, 'RECEBIDA');
+    assert.equal(evt014.aplicado, false);
+    assert.equal(evt014.porque, 'POSTERIOR');
+  });
+
+  test('o evento futuro passa a valer no dia dele (03/12), não antes', () => {
+    assert.equal(pedido('SOL-005', semRegistros(), '2026-12-02').etapa, 'RECEBIDA');
+    assert.equal(pedido('SOL-005', semRegistros(), '2026-12-03').etapa, 'CONCLUIDA');
+  });
+
+  test('sem evento válido a etapa é Recebida', () => {
+    const c = cargaDeTeste(
+      [{ solicitacao_id: 'SOL-050' }, { solicitacao_id: 'SOL-051' }],
+      [{ evento_id: 'EVT-900', solicitacao_id: 'SOL-051', data_evento: '2026-11-25T09:00', etapa: 'Concluida', situacao_evento: 'Cancelado' }],
+    );
+    assert.equal(etapaEm(c, 'SOL-050'), 'RECEBIDA');
+    assert.equal(etapaEm(c, 'SOL-051'), 'RECEBIDA');
+  });
+
+  test('empate na data: vale o maior evento_id, não a ordem das linhas', () => {
+    const c = cargaDeTeste(
+      [{ solicitacao_id: 'SOL-050' }],
+      [
+        { evento_id: 'EVT-021', solicitacao_id: 'SOL-050', data_evento: '2026-11-25T09:00', etapa: 'Em analise' },
+        { evento_id: 'EVT-020', solicitacao_id: 'SOL-050', data_evento: '2026-11-25T09:00', etapa: 'Concluida' },
+      ],
+    );
+    assert.equal(etapaEm(c, 'SOL-050'), 'EM_ANALISE');
+  });
+
+  test('o maior evento_id é pelo número: EVT-10 vence EVT-9', () => {
+    const c = cargaDeTeste(
+      [{ solicitacao_id: 'SOL-050' }],
+      [
+        { evento_id: 'EVT-10', solicitacao_id: 'SOL-050', data_evento: '2026-11-25T09:00', etapa: 'Em analise' },
+        { evento_id: 'EVT-9', solicitacao_id: 'SOL-050', data_evento: '2026-11-25T09:00', etapa: 'Concluida' },
+      ],
+    );
+    assert.equal(etapaEm(c, 'SOL-050'), 'EM_ANALISE');
+  });
+
+  test('no mesmo dia vale o horário mais tarde, mesmo com evento_id menor', () => {
+    const c = cargaDeTeste(
+      [{ solicitacao_id: 'SOL-050' }],
+      [
+        { evento_id: 'EVT-031', solicitacao_id: 'SOL-050', data_evento: '2026-11-25T09:00', etapa: 'Concluida' },
+        { evento_id: 'EVT-030', solicitacao_id: 'SOL-050', data_evento: '2026-11-25T15:00', etapa: 'Em analise' },
+      ],
+    );
+    assert.equal(etapaEm(c, 'SOL-050'), 'EM_ANALISE');
+  });
+
+  test('evento no próprio dia da referência vale, qualquer que seja a hora', () => {
+    const c = cargaDeTeste(
+      [{ solicitacao_id: 'SOL-050' }],
+      [{ evento_id: 'EVT-900', solicitacao_id: 'SOL-050', data_evento: '2026-12-01T18:30', etapa: 'Em analise' }],
+    );
+    assert.equal(etapaEm(c, 'SOL-050'), 'EM_ANALISE');
+  });
+
+  test('evento com etapa fora da lista não é aplicado', () => {
+    const c = cargaDeTeste(
+      [{ solicitacao_id: 'SOL-050' }],
+      [{ evento_id: 'EVT-900', solicitacao_id: 'SOL-050', data_evento: '2026-11-25T09:00', etapa: 'Aprovada' }],
+    );
+    const sol = D.situacaoDasSolicitacoes(c, semRegistros(), REF)[0];
+    assert.equal(sol.etapa, 'RECEBIDA');
+    assert.equal(sol.historico[0].porque, 'ETAPA_DESCONHECIDA');
+  });
+});
+
+describe('Indicadores', () => {
+  test('carga em 01/12/2026: 12 pedidos, 9 abertos, 3 aguardando documentos, 4 em atraso', () => {
+    const i = indicadores();
+    assert.deepEqual(
+      { total: i.total, abertas: i.abertas, aguardandoDocumentos: i.aguardandoDocumentos, emAtraso: i.emAtraso },
+      { total: 12, abertas: 9, aguardandoDocumentos: 3, emAtraso: 4 },
+    );
+  });
+
+  test('contagem por etapa: 2 recebidas, 4 em análise, 3 aguardando documentos, 3 concluídas', () => {
+    assert.deepEqual(indicadores().porEtapa, {
+      RECEBIDA: 2, EM_ANALISE: 4, AGUARDANDO_DOCUMENTOS: 3, CONCLUIDA: 3,
+    });
+  });
+
+  test('os atrasados são SOL-001, SOL-002, SOL-007 e SOL-009', () => {
+    const atrasados = situacao().filter((s) => s.atrasada).map((s) => s.solicitacao_id);
+    assert.deepEqual(atrasados, ['SOL-001', 'SOL-002', 'SOL-007', 'SOL-009']);
+  });
+
+  test('prazo igual à referência não é atraso; no dia seguinte passa a ser', () => {
+    for (const id of ['SOL-003', 'SOL-010']) {
+      assert.equal(pedido(id).atrasada, false, `${id} em 01/12`);
+      assert.equal(pedido(id, semRegistros(), '2026-12-02').atrasada, true, `${id} em 02/12`);
+    }
+  });
+
+  test('pedido concluído com prazo vencido não conta como atraso (SOL-008)', () => {
+    const sol008 = pedido('SOL-008');
+    assert.equal(sol008.prazo_desejado, '2026-11-29');
+    assert.equal(sol008.atrasada, false);
+  });
+
+  test('prioridade não entra na conta do atraso', () => {
+    const c = cargaDeTeste([
+      { solicitacao_id: 'SOL-050', prioridade: 'Alta', prazo_desejado: '2026-12-01' },
+      { solicitacao_id: 'SOL-051', prioridade: 'Normal', prazo_desejado: '2026-12-01' },
+      { solicitacao_id: 'SOL-052', prioridade: 'Alta', prazo_desejado: '2026-11-30' },
+      { solicitacao_id: 'SOL-053', prioridade: 'Normal', prazo_desejado: '2026-11-30' },
+    ]);
+    const atrasos = D.situacaoDasSolicitacoes(c, semRegistros(), REF).map((s) => s.atrasada);
+    assert.deepEqual(atrasos, [false, false, true, true]);
+  });
+
+  test('dias de atraso contam do prazo até a referência', () => {
+    assert.equal(pedido('SOL-007').diasDeAtraso, 3);
+    assert.equal(pedido('SOL-001').diasDeAtraso, 2);
+    assert.equal(pedido('SOL-003').diasDeAtraso, 0);
+  });
+
+  test('indicadores quando a data de referência avança', () => {
+    const esperado = [
+      ['2026-12-02', { abertas: 9, aguardandoDocumentos: 3, emAtraso: 6 }],
+      ['2026-12-03', { abertas: 8, aguardandoDocumentos: 3, emAtraso: 7 }],
+      ['2026-12-05', { abertas: 8, aguardandoDocumentos: 3, emAtraso: 8 }],
+    ];
+    for (const [referencia, numeros] of esperado) {
+      const i = indicadores(semRegistros(), referencia);
+      assert.deepEqual(
+        { abertas: i.abertas, aguardandoDocumentos: i.aguardandoDocumentos, emAtraso: i.emAtraso },
+        numeros,
+        referencia,
+      );
+    }
+  });
+
+  test('dos 4 atrasados, 3 estão com Riscos e 1 espera o Comercial', () => {
+    assert.deepEqual(indicadores().atrasoPorResponsavel, { RISCOS: 3, COMERCIAL: 1 });
+  });
+
+  test('tempo na etapa atual conta da entrada na etapa (ou da abertura) até a referência', () => {
+    assert.deepEqual([pedido('SOL-007').desde, pedido('SOL-007').diasNaEtapa], ['2026-11-25', 6]);
+    assert.deepEqual([pedido('SOL-001').desde, pedido('SOL-001').diasNaEtapa], ['2026-11-29', 2]);
+    // SOL-009 está Recebida desde que abriu; o evento "Recebida" de 25/11 não reinicia a contagem.
+    assert.deepEqual([pedido('SOL-009').desde, pedido('SOL-009').diasNaEtapa], ['2026-11-23', 8]);
+  });
+
+  test('pendência atual mostra o motivo, quem pediu e com quem está', () => {
+    const sol007 = pedido('SOL-007');
+    assert.deepEqual(sol007.pendencia, { motivo: 'Documento complementar', riscos_id: 'RIS-02', desde: '2026-11-25' });
+    assert.equal(sol007.comQuem, 'COMERCIAL');
+    assert.equal(pedido('SOL-001').pendencia, null);
+    assert.equal(pedido('SOL-001').comQuem, 'RISCOS');
+    assert.equal(pedido('SOL-004').comQuem, null);
+  });
+
+  test('fila: abertas por prazo, prioridade desempata, concluídas no fim', () => {
+    assert.deepEqual(D.ordenarFila(situacao()).map((s) => s.solicitacao_id), [
+      'SOL-007', 'SOL-001', 'SOL-009', 'SOL-002', 'SOL-003', 'SOL-010',
+      'SOL-011', 'SOL-005', 'SOL-006', 'SOL-004', 'SOL-008', 'SOL-012',
+    ]);
+  });
+});
+
+describe('Novo pedido', () => {
+  test('recebe o próximo identificador, a data de referência e começa em Recebida', () => {
+    const registros = semRegistros();
+    const { solicitacao } = abrir(registros);
+    assert.deepEqual(solicitacao, {
+      solicitacao_id: 'SOL-013', empresa_id: 'EMP-001', tipo: 'REVISAO',
+      descricao: 'Revisão do limite de capital de giro', prioridade: 'ALTA',
+      data_abertura: '2026-12-01', prazo_desejado: '2026-12-05', comercial_id: 'COM-02',
+    });
+    assert.equal(pedido('SOL-013', registros).etapa, 'RECEBIDA');
+  });
+
+  test('aparece nos indicadores na hora: 13 pedidos, 10 abertos', () => {
+    const registros = semRegistros();
+    abrir(registros);
+    const i = indicadores(registros);
+    assert.deepEqual([i.total, i.abertas, i.emAtraso], [13, 10, 4]);
+  });
+
+  test('dois pedidos seguidos não repetem identificador', () => {
+    const registros = semRegistros();
+    const ids = [abrir(registros), abrir(registros)].map((r) => r.solicitacao.solicitacao_id);
+    assert.deepEqual(ids, ['SOL-013', 'SOL-014']);
+  });
+
+  test('pedido em branco é recusado e aponta cada campo que falta', () => {
+    const registros = semRegistros();
+    const resultado = abrir(registros, { comercial_id: 'COM-02' });
+    assert.deepEqual(Object.keys(resultado.erros).sort(), ['descricao', 'empresa_id', 'prazo_desejado', 'prioridade', 'tipo']);
+    assert.equal(resultado.solicitacao, undefined);
+    assert.equal(registros.solicitacoes.length, 0);
+  });
+
+  const invalidos = [
+    ['empresa que não está no cadastro', { empresa_id: 'EMP-999' }, 'empresa_id'],
+    ['tipo fora da lista', { tipo: 'EMPRESTIMO' }, 'tipo'],
+    ['descrição só com espaços', { descricao: '     ' }, 'descricao'],
+    ['prioridade fora da lista', { prioridade: 'URGENTE' }, 'prioridade'],
+    ['prazo com data que não existe', { prazo_desejado: '2026-02-30' }, 'prazo_desejado'],
+    ['sem perfil comercial', { comercial_id: '' }, 'comercial_id'],
+  ];
+  for (const [caso, alteracao, campo] of invalidos) {
+    test(`recusa ${caso}`, () => {
+      const resultado = abrir(semRegistros(), { ...pedidoValido, ...alteracao });
+      assert.deepEqual(Object.keys(resultado.erros), [campo]);
+    });
+  }
+
+  test('descrição curta é aceita: o case pede o campo preenchido, não um tamanho', () => {
+    const { solicitacao } = abrir(semRegistros(), { ...pedidoValido, descricao: 'Giro' });
+    assert.equal(solicitacao.descricao, 'Giro');
+  });
+
+  test('prazo que já passou é aceito e o pedido nasce em atraso: a regra vale para pedido novo', () => {
+    const registros = semRegistros();
+    const { solicitacao } = abrir(registros, { ...pedidoValido, prazo_desejado: '2026-11-30' });
+    const novo = pedido(solicitacao.solicitacao_id, registros);
+    assert.deepEqual([novo.atrasada, novo.diasDeAtraso], [true, 1]);
+    assert.equal(indicadores(registros).emAtraso, 5);
+  });
+
+  test('o próximo identificador vem do maior número já usado, não da quantidade de registros', () => {
+    // A numeração tem buracos, e o EVT-090 é de um pedido que não existe: é descartado, mas o número continua ocupado.
+    const comBuracos = cargaDeTeste(
+      [{ solicitacao_id: 'SOL-003' }, { solicitacao_id: 'SOL-020' }],
+      [
+        { evento_id: 'EVT-040', solicitacao_id: 'SOL-003', data_evento: '2026-11-25T09:00', etapa: 'Em analise' },
+        { evento_id: 'EVT-090', solicitacao_id: 'SOL-999', data_evento: '2026-11-26T09:00', etapa: 'Concluida' },
+      ],
+    );
+    const ctx = { carga: comBuracos, registros: semRegistros(), dataReferencia: REF };
+    assert.equal(D.abrirSolicitacao(pedidoValido, ctx).solicitacao.solicitacao_id, 'SOL-021');
+    assert.equal(D.registrarEtapa({ solicitacao_id: 'SOL-003', etapa: 'CONCLUIDA', riscos_id: 'RIS-01' }, ctx).evento.evento_id, 'EVT-091');
+  });
+
+  test('prazo no próprio dia da abertura é aceito e não nasce atrasado', () => {
+    const registros = semRegistros();
+    const { solicitacao } = abrir(registros, { ...pedidoValido, prazo_desejado: '2026-12-01' });
+    assert.equal(pedido(solicitacao.solicitacao_id, registros).atrasada, false);
+  });
+
+  test('pedido novo entra em atraso quando a referência passa do prazo', () => {
+    const registros = semRegistros();
+    abrir(registros, { ...pedidoValido, prazo_desejado: '2026-12-02' });
+    assert.equal(pedido('SOL-013', registros, '2026-12-02').atrasada, false);
+    assert.equal(pedido('SOL-013', registros, '2026-12-03').atrasada, true);
+  });
+
+  test('descrição é gravada sem espaços nas pontas', () => {
+    const { solicitacao } = abrir(semRegistros(), { ...pedidoValido, descricao: '  Revisão do limite rotativo  ' });
+    assert.equal(solicitacao.descricao, 'Revisão do limite rotativo');
+  });
+});
+
+describe('Mudança de etapa', () => {
+  test('gera evento com a data de referência e o perfil, e a etapa muda', () => {
+    const registros = semRegistros();
+    const { evento } = mudar(registros, { solicitacao_id: 'SOL-009', etapa: 'EM_ANALISE', riscos_id: 'RIS-02' });
+    assert.deepEqual(evento, {
+      evento_id: 'EVT-016', solicitacao_id: 'SOL-009', data_evento: '2026-12-01',
+      etapa: 'EM_ANALISE', motivo: '', situacao_evento: 'VIGENTE', riscos_id: 'RIS-02',
+    });
+    const sol009 = pedido('SOL-009', registros);
+    assert.equal(sol009.etapa, 'EM_ANALISE');
+    assert.deepEqual(sol009.historico.map((e) => e.evento_id), ['EVT-009', 'EVT-016']);
+  });
+
+  for (const motivo of ['', '   ']) {
+    test(`entrar em Aguardando documentos com motivo "${motivo}" é recusado`, () => {
+      const registros = semRegistros();
+      const resultado = mudar(registros, { solicitacao_id: 'SOL-001', etapa: 'AGUARDANDO_DOCUMENTOS', motivo });
+      assert.deepEqual(Object.keys(resultado.erros), ['motivo']);
+      assert.equal(registros.eventos.length, 0);
+      assert.equal(pedido('SOL-001', registros).etapa, 'EM_ANALISE');
+    });
+  }
+
+  test('com motivo, a pendência aparece e o indicador sobe para 4', () => {
+    const registros = semRegistros();
+    mudar(registros, { solicitacao_id: 'SOL-001', etapa: 'AGUARDANDO_DOCUMENTOS', motivo: ' Balanço de 2025 não enviado ', riscos_id: 'RIS-01' });
+    const sol001 = pedido('SOL-001', registros);
+    assert.equal(sol001.etapa, 'AGUARDANDO_DOCUMENTOS');
+    assert.deepEqual(sol001.pendencia, { motivo: 'Balanço de 2025 não enviado', riscos_id: 'RIS-01', desde: '2026-12-01' });
+    assert.equal(sol001.comQuem, 'COMERCIAL');
+    assert.equal(indicadores(registros).aguardandoDocumentos, 4);
+  });
+
+  test('as outras etapas aceitam mudança sem motivo', () => {
+    const registros = semRegistros();
+    assert.ok(mudar(registros, { solicitacao_id: 'SOL-009', etapa: 'EM_ANALISE' }).evento);
+    assert.ok(mudar(registros, { solicitacao_id: 'SOL-009', etapa: 'CONCLUIDA' }).evento);
+    assert.ok(mudar(registros, { solicitacao_id: 'SOL-009', etapa: 'RECEBIDA' }).evento);
+  });
+
+  test('mudar para a etapa em que o pedido já está é recusado', () => {
+    const resultado = mudar(semRegistros(), { solicitacao_id: 'SOL-001', etapa: 'EM_ANALISE' });
+    assert.deepEqual(Object.keys(resultado.erros), ['etapa']);
+  });
+
+  test('etapa fora da lista é recusada', () => {
+    const resultado = mudar(semRegistros(), { solicitacao_id: 'SOL-001', etapa: 'APROVADA' });
+    assert.deepEqual(Object.keys(resultado.erros), ['etapa']);
+  });
+
+  test('pedido inexistente e mudança sem perfil são recusados', () => {
+    assert.deepEqual(Object.keys(mudar(semRegistros(), { solicitacao_id: 'SOL-999', etapa: 'EM_ANALISE' }).erros), ['solicitacao_id']);
+    assert.deepEqual(Object.keys(mudar(semRegistros(), { solicitacao_id: 'SOL-009', etapa: 'EM_ANALISE', riscos_id: '' }).erros), ['riscos_id']);
+  });
+
+  test('concluir tira o pedido dos abertos e do atraso', () => {
+    const registros = semRegistros();
+    mudar(registros, { solicitacao_id: 'SOL-001', etapa: 'CONCLUIDA' });
+    const i = indicadores(registros);
+    assert.deepEqual([i.abertas, i.emAtraso], [8, 3]);
+  });
+
+  test('pedido concluído pode ser reaberto e volta a contar', () => {
+    const registros = semRegistros();
+    mudar(registros, { solicitacao_id: 'SOL-008', etapa: 'EM_ANALISE' });
+    const i = indicadores(registros);
+    // SOL-008 tem prazo em 29/11: reaberta, volta como aberta e atrasada.
+    assert.deepEqual([i.abertas, i.emAtraso], [10, 5]);
+  });
+
+  test('entre eventos novos vale a ordem de criação, mesmo todos com a mesma data', () => {
+    const registros = semRegistros();
+    mudar(registros, { solicitacao_id: 'SOL-009', etapa: 'EM_ANALISE' });
+    mudar(registros, { solicitacao_id: 'SOL-009', etapa: 'AGUARDANDO_DOCUMENTOS', motivo: 'Faturamento dos últimos 12 meses' });
+    mudar(registros, { solicitacao_id: 'SOL-009', etapa: 'EM_ANALISE' });
+    const sol009 = pedido('SOL-009', registros);
+    assert.equal(sol009.etapa, 'EM_ANALISE');
+    assert.deepEqual(sol009.historico.map((e) => e.evento_id), ['EVT-009', 'EVT-016', 'EVT-017', 'EVT-018']);
+  });
+
+  test('evento criado na aplicação vale depois de todos os da carga, inclusive do EVT-014', () => {
+    const registros = semRegistros();
+    mudar(registros, { solicitacao_id: 'SOL-005', etapa: 'EM_ANALISE' });
+    // Em 03/12 o EVT-014 (Concluída) já é válido, mas o evento da aplicação continua sendo o último.
+    assert.equal(pedido('SOL-005', registros, '2026-12-03').etapa, 'EM_ANALISE');
+  });
+
+  test('pedido criado na aplicação também muda de etapa', () => {
+    const registros = semRegistros();
+    abrir(registros);
+    mudar(registros, { solicitacao_id: 'SOL-013', etapa: 'AGUARDANDO_DOCUMENTOS', motivo: 'Contrato social atualizado' });
+    assert.equal(pedido('SOL-013', registros).etapa, 'AGUARDANDO_DOCUMENTOS');
+    assert.equal(indicadores(registros).aguardandoDocumentos, 4);
+  });
+});
+
+describe('Datas', () => {
+  test('diferença em dias corridos, sem depender de fuso', () => {
+    assert.equal(D.diasEntre('2026-11-28', '2026-12-01'), 3);
+    assert.equal(D.diasEntre('2026-12-01', '2026-12-01'), 0);
+    assert.equal(D.diasEntre('2026-12-30', '2027-01-02'), 3);
+    assert.equal(D.diasEntre('2026-12-03', '2026-12-01'), -2);
+  });
+
+  test('data aparece como dia/mês/ano, sem voltar um dia por causa do fuso', () => {
+    assert.equal(D.formatarData('2026-12-01'), '01/12/2026');
+    assert.equal(D.formatarData('2026-11-25T09:00'), '25/11/2026 09:00');
+  });
+});

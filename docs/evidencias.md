@@ -1,0 +1,114 @@
+# Evidências de teste
+
+Os testes são automatizados e foram executados de verdade. São três conjuntos, mais a conferência manual da carga, que vem primeiro porque é dela que saem os valores esperados.
+
+| Conjunto | O que faz | Comando | Última execução |
+|---|---|---|---|
+| Regras | Testa as regras do case sem navegador, contra a carga da planilha | `npm test` | 81 de 81 |
+| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 53 de 53 |
+| Quebras | Quebra uma regra por vez numa cópia do código e confere se algum teste acusa | `npm run test:quebras` | 16 de 16 acusadas |
+
+A saída completa da última execução (03/12/2026) está em [evidencias/testes-automatizados.txt](evidencias/testes-automatizados.txt). As capturas de tela da pasta `evidencias/` são tiradas pelos próprios testes de interface, no momento em que a verificação passa. Nenhuma foi montada à mão.
+
+## A carga, pedido a pedido
+
+Os valores esperados vêm da planilha, não do código. A conta abaixo foi feita pedido a pedido, lendo as abas Solicitacoes e Eventos, e os testes comparam o que a aplicação mostra com ela. Data de referência: 01/12/2026 (`Configuracao!B1`). Todos os pedidos foram abertos em 23/11/2026.
+
+| Pedido | Prazo | Eventos na planilha | Evento que vale | Etapa em 01/12 | Aberta | Em atraso |
+|---|---|---|---|---|---|---|
+| SOL-001 | 29/11 | EVT-001 Recebida (25/11 09:00); EVT-015 Em análise (29/11 10:00) | EVT-015, o mais recente | Em análise | sim | sim, 2 dias |
+| SOL-002 | 30/11 | EVT-002 Em análise (25/11); EVT-013 Concluída (30/11, cancelado) | EVT-002: o EVT-013 está cancelado | Em análise | sim | sim, 1 dia |
+| SOL-003 | 01/12 | EVT-003 Aguardando documentos (25/11) | EVT-003 | Aguardando documentos | sim | não: prazo igual à referência |
+| SOL-004 | 02/12 | EVT-004 Concluída (25/11), gravado como `" sol-004 "` | EVT-004 | Concluída | não | não |
+| SOL-005 | 03/12 | EVT-005 Recebida (25/11); EVT-014 Concluída (03/12 10:00) | EVT-005: o EVT-014 é posterior à referência | Recebida | sim | não |
+| SOL-006 | 04/12 | EVT-006 Em análise (25/11) | EVT-006 | Em análise | sim | não |
+| SOL-007 | 28/11 | EVT-007 Aguardando documentos (25/11) | EVT-007 | Aguardando documentos | sim | sim, 3 dias |
+| SOL-008 | 29/11 | EVT-008 Concluída (25/11) | EVT-008 | Concluída | não | não: concluída não atrasa |
+| SOL-009 | 30/11 | EVT-009 Recebida (25/11) | EVT-009 | Recebida | sim | sim, 1 dia |
+| SOL-010 | 01/12 | EVT-010 Em análise (25/11) | EVT-010 | Em análise | sim | não: prazo igual à referência |
+| SOL-011 | 02/12 | EVT-011 Aguardando documentos (25/11) | EVT-011 | Aguardando documentos | sim | não |
+| SOL-012 | 03/12 | EVT-012 Concluída (25/11) | EVT-012 | Concluída | não | não |
+
+Somando as colunas: 12 pedidos, **9 abertos**, **3 aguardando documentos** (SOL-003, 007 e 011) e **4 em atraso** (SOL-001, 002, 007 e 009). Por etapa: 2 recebidas, 4 em análise, 3 aguardando documentos, 3 concluídas. Dos 4 atrasados, 3 estão com Riscos e 1 (SOL-007) espera documento do Comercial.
+
+O que a planilha traz de armadilha, e onde cada uma aparece na tabela:
+
+- A aba Solicitacoes tem 14 linhas para 12 pedidos. As linhas 14 e 15 repetem SOL-002 e SOL-008, com o mesmo conteúdo.
+- A linha 4 de Solicitacoes traz a empresa como `" emp-003 "` e a linha 5 de Eventos traz o pedido como `" sol-004 "`. Sem tirar os espaços e igualar a caixa, a SOL-003 fica sem empresa e a SOL-004 fica Recebida em vez de Concluída.
+- O EVT-015 é a última linha da aba Eventos, mas é de 29/11. Quem lê na ordem das linhas acerta por acaso; quem ordena por `evento_id` também. O que define é a data.
+- SOL-003 e SOL-010 vencem no próprio dia da referência. Não são atraso.
+
+Com a data de referência avançando (o controle de simulação da aplicação), a mesma conta dá:
+
+| Referência | Abertas | Aguardando documentos | Em atraso | O que mudou |
+|---|---|---|---|---|
+| 01/12/2026 | 9 | 3 | 4 | Data da base |
+| 02/12/2026 | 9 | 3 | 6 | SOL-003 e SOL-010 passam do prazo |
+| 03/12/2026 | 8 | 3 | 7 | O EVT-014 passa a valer e conclui a SOL-005; a SOL-011 passa do prazo |
+| 05/12/2026 | 8 | 3 | 8 | A SOL-006 passa do prazo |
+
+## Cenários
+
+Os doze primeiros são os seis grupos que o case pede. Os outros cobrem regras da seção 4 que não estavam na lista e o uso das telas. Onde a evidência é um teste, o nome entre aspas é o que aparece na saída dos testes.
+
+| # | Cenário | Resultado esperado | Resultado observado | Evidência |
+|---|---|---|---|---|
+| 1 | **Cadastro:** enviar o formulário em branco | Não grava e diz o que falta | "Corrija 4 campos", com as quatro mensagens no resumo e junto de cada campo. O foco vai para o resumo, e cada item dele leva ao campo. Nada no armazenamento, e a Gestão continua com 12 pedidos | [01](evidencias/01-cadastro-campos-obrigatorios.png) |
+| 2 | **Cadastro:** pedido válido (EMP-004, Revisão, prioridade alta, prazo 10/12/2026) | Identificador único, etapa Recebida, abertura na data de referência, visível nas três telas | Recebeu SOL-013, "Recebida", "Aberta em 01/12/2026 por COM-01". Entrou em "Minhas solicitações" e na fila de Riscos. A Gestão passou a 13 pedidos e 10 abertos. O pedido seguinte recebeu SOL-014 | [02](evidencias/02-cadastro-confirmacao.png) |
+| 3 | **Pendência sem motivo:** mover a SOL-001 para Aguardando documentos sem escrever nada | Bloqueia, explica e não registra | "Diga o que falta. Sem o motivo, o Comercial não sabe o que enviar." O foco vai para o campo. A etapa continua Em análise, nada é gravado e os indicadores seguem 9, 3 e 4 | [03](evidencias/03-pendencia-sem-motivo.png) |
+| 4 | **Pendência com motivo:** a mesma mudança, com "Balanço e DRE de 2025", perfil RIS-02 | Entra no histórico com data e perfil. Quem abriu o pedido vê o que falta | "SOL-001 passou para Aguardando documentos. Registrado como EVT-016." A linha nova do histórico traz 01/12/2026, RIS-02, o motivo e a marca "etapa atual". Na tela do COM-02 o cartão diz "Parado esperando você desde hoje. Falta: Balanço e DRE de 2025". A Gestão passou a 9, 4 e 4, com o atraso em "2 com Riscos · 2 com o Comercial" | [04](evidencias/04-pendencia-registrada-com-historico.png), [05](evidencias/05-comercial-ve-o-que-falta.png) |
+| 5 | **Persistência:** criar um pedido, registrar a pendência e recarregar a página | Tudo continua como estava | A SOL-013 voltou em Aguardando documentos, com o motivo. A Gestão mostra 10, 4 e 4. No armazenamento do navegador há só a SOL-013 e o EVT-016: a carga não é copiada para lá | [12](evidencias/12-persistencia-depois-de-recarregar.png) |
+| 6 | **Indicadores:** abrir a Gestão na data da base | 9 abertas, 3 aguardando documentos, 4 em atraso (tabela acima) | 9, 3 e 4, "de 12 solicitações", "3 com Riscos · 1 com o Comercial". Por etapa: 2, 4, 3 e 3 | [06](evidencias/06-gestao-indicadores-da-carga.png) |
+| 7 | **Indicadores:** clicar em cada número | A lista mostra exatamente os pedidos que o número conta | Em atraso: SOL-007, 001, 009 e 002. Aguardando documentos: SOL-007, 003 e 011. Abertas: 9 linhas. "Limpar filtro" volta para as 12 | [07](evidencias/07-gestao-filtro-em-atraso.png) |
+| 8 | **Indicadores:** concluir a SOL-007, que estava atrasada e aguardando documentos | Sai das três contas na hora | A Gestão passou a 8, 2 e 3 | teste "concluir tira o pedido de abertas…" |
+| 9 | **Duplicidade:** as linhas 14 e 15 da planilha | 12 pedidos, cada um uma vez | 12 linhas na tabela, SOL-002 e SOL-008 uma vez cada. Em "Sobre os dados": "14 linhas viraram 12 pedidos", com as linhas apontadas | [08](evidencias/08-duplicidade-e-chaves-tratadas.png) |
+| 10 | **Identificadores:** `" emp-003 "` e `" sol-004 "` | A SOL-003 encontra a empresa; o EVT-004 conclui a SOL-004 | "Empresa Ficticia 03" na linha da SOL-003. SOL-004 Concluída. As duas correções aparecem em "Sobre os dados" | [08](evidencias/08-duplicidade-e-chaves-tratadas.png) |
+| 11 | **Evento cancelado:** EVT-013 na SOL-002 | A etapa continua Em análise | Em análise. O EVT-013 continua no histórico, riscado, com "Cancelado: não altera a etapa", e a marca "etapa atual" fica no EVT-002 | [09](evidencias/09-evento-cancelado.png) |
+| 12 | **Evento futuro:** EVT-014 (03/12) na SOL-005 | Recebida em 01/12. Concluída a partir de 03/12 | Recebida, com o evento na lista, sem risco, marcado "Posterior à data de referência: ainda não vale". Simulando 03/12: Concluída, o EVT-014 ganha a marca "etapa atual" e a Gestão mostra 8, 3 e 7. Voltando para 01/12: 9, 3 e 4 | [10](evidencias/10-evento-futuro-na-data-da-base.png), [11](evidencias/11-evento-futuro-simulando-03-12.png) |
+| 13 | **Prazo igual à referência:** SOL-003 e SOL-010 | Não é atraso | "vence hoje" nas duas. Nenhuma aparece no filtro Em atraso | [06](evidencias/06-gestao-indicadores-da-carga.png) |
+| 14 | **Pedido novo com prazo que já passou** (30/11/2026) | É aceito e entra em atraso: a regra vale para pedidos novos | SOL-013 criada, com "já em atraso" e "1 dia de atraso" na confirmação. A Gestão passou a 10, 3 e 5, e a lista Em atraso ficou SOL-007, 001, 009, 013 e 002 | [15](evidencias/15-pedido-novo-ja-em-atraso.png) |
+| 15 | **Evento fora de ordem:** EVT-015, última linha da planilha, com data de 29/11 | SOL-001 Em análise | Em análise, com o EVT-015 no topo do histórico e a marca "etapa atual" | teste "último evento vigente define a etapa…" |
+| 16 | **Evento novo depois dos da carga:** mover a SOL-005 para Em análise e simular 03/12, quando o EVT-014 (Concluída) já vale | O evento criado na aplicação continua sendo o mais recente | Em análise. O EVT-016 fica no topo do histórico e é o único com "etapa atual" | teste "evento registrado na aplicação fica depois…" |
+| 17 | **Mudança de etapa:** reabrir a SOL-004, que estava Concluída | Aceita e registra | "SOL-004 passou para Em análise". Histórico com 3 linhas. A Gestão passou a 10, 3 e 4 | teste "qualquer mudança de etapa é aceita…" |
+| 18 | **Duas abas:** Gestão aberta numa aba, pedido criado em outra | A Gestão atualiza sem recarregar | 10 abertas e 13 linhas, sem recarregar | teste "outra aba aberta vê a mudança…" |
+| 19 | **Restaurar a carga:** criar um pedido e restaurar em "Sobre os dados" | Apaga só o que nasceu na aplicação, depois de confirmar | A confirmação começa no botão que não apaga. Depois de "Sim, apagar": "Carga inicial restaurada." na própria janela, armazenamento vazio, Gestão de volta a 12 pedidos e 9, 3 e 4. Durante a simulação de data o botão não aparece | testes "restaurar a carga inicial…" e "durante a simulação de data…" |
+| 20 | **Navegador que não deixa gravar** | Avisa e continua funcionando | Alerta "Este navegador não está deixando gravar". O pedido é criado e vale até fechar a página. O alerta não é repetido a cada mudança de tela | teste "com a gravação bloqueada…" |
+| 21 | **Texto digitado com HTML** (`<img onerror=…>`, `<b>`) na descrição, no motivo e na busca | Aparece como texto | Nenhum elemento foi criado na confirmação, na ficha, no histórico, no cartão do Comercial nem na janela de consulta | teste "o que a pessoa digita aparece como texto…" |
+| 22 | **Fila de Riscos:** abrir a tela | Mostra o que está com Riscos, do prazo mais curto para o mais longo | SOL-001, 009, 002, 010, 005 e 006. A busca acha por código ou empresa, sem acento e sem diferenciar maiúsculas | teste "a fila abre com o que está com Riscos…" |
+| 23 | **Teclado:** abrir pedido, registrar pendência e conferir na Gestão sem usar o mouse | A jornada inteira funciona, com o foco sempre visível | SOL-013 criada, pendência registrada, Gestão em 10, 4 e 4. Contorno de foco de 2 px | [13](evidencias/13-foco-visivel-no-teclado.png) |
+| 24 | **Tela estreita:** 320 px de largura, o equivalente a 400% de zoom | A página não rola para os lados | Nenhuma das três telas passou de 320 px, nem com o espaçamento de texto do critério 1.4.12 | [14](evidencias/14-gestao-em-320px.png) |
+| 25 | **Acessibilidade:** axe-core em 15 estados (telas, erros, avisos, confirmação, as três janelas, simulação) | Nenhuma violação das regras WCAG 2.2 A e AA | Nenhuma violação | teste "axe-core não encontra violação…" |
+
+## Os testes acusam quando a regra quebra?
+
+Teste que passa não prova muito se continuar passando com a regra errada. O comando `npm run test:quebras` copia o código para uma pasta temporária, troca um trecho por vez e roda os testes de regra contra a cópia. Cada troca tem de deixar pelo menos um teste vermelho. Os arquivos do projeto não são alterados.
+
+| Regra quebrada de propósito | Como | Testes que acusaram |
+|---|---|---|
+| Prazo igual à referência não é atraso | `<` virou `<=` | 12 |
+| Aberto é toda etapa diferente de Concluída | Todo pedido conta como aberto | 11 |
+| Evento cancelado não altera a etapa | Cancelado passa a valer | 13 |
+| Evento posterior à referência não altera a etapa | Posterior passa a valer | 10 |
+| Evento do próprio dia da referência vale | `>` virou `>=` | 10 |
+| No empate de data vale o maior `evento_id` | Desempate removido | 2 |
+| Identificadores são normalizados | Normalização removida | 13 |
+| Linha repetida não conta duas vezes | Repetida entra na lista | 12 |
+| Aguardando documentos exige motivo | Motivo deixa de ser exigido | 2 |
+| Pedido novo abre na data de referência | Data fixa no lugar | 1 |
+| Evento novo recebe a data de referência | Data fixa no lugar | 2 |
+| Eventos novos vêm depois de todos os da carga | Ordem invertida | 7 |
+| Pedido novo segue as mesmas regras da carga, atraso inclusive | Pedidos novos ficam fora da conta | 6 |
+| Identificador novo vem do maior número já usado | Passa a contar os registros | 1 |
+| Número de evento descartado na carga não é reaproveitado | Passa a olhar só os eventos aproveitados | 1 |
+| Hipótese: na fila, prioridade só desempata prazo igual | Desempate removido | 1 |
+
+## Para repetir
+
+```
+npm test                  regras e armazenamento, só precisa do Node
+npm install               uma vez, para os testes de interface
+npm run test:interface    precisa do Edge ou do Chrome instalado
+npm run test:quebras
+```
+
+Executado com Node 24 e Edge 158, no Windows 11. Os testes de interface só rodaram em navegador Chromium; Firefox e Safari ficaram de fora. Um dos testes de regra confere se `js/carga.js` é exatamente o que o conversor gera a partir da planilha; ele precisa de Python e é pulado quando não encontra.

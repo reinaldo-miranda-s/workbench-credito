@@ -1,0 +1,141 @@
+// Os testes acusam quando uma regra do case é quebrada?
+// Este script quebra uma regra por vez numa cópia temporária de js/dominio.js e
+// roda testes/dominio.test.js contra a cópia. Cada quebra tem de deixar pelo
+// menos um teste vermelho. Os arquivos do projeto não são alterados.
+//
+//   npm run test:quebras
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const RAIZ = path.join(__dirname, '..');
+const DOMINIO = path.join('js', 'dominio.js');
+const TESTE = path.join('testes', 'dominio.test.js');
+const original = fs.readFileSync(path.join(RAIZ, DOMINIO), 'utf8');
+
+// regra: o que o case (ou uma hipótese do README) diz.
+// de -> para: o trecho de dominio.js e como ele fica com a regra quebrada.
+const QUEBRAS = [
+  {
+    regra: 'Prazo igual à referência não é atraso',
+    de: 'solicitacao.prazo_desejado < dataReferencia',
+    para: 'solicitacao.prazo_desejado <= dataReferencia',
+  },
+  {
+    regra: 'Aberto é qualquer etapa diferente de Concluída',
+    de: "const aberta = etapa !== 'CONCLUIDA';",
+    para: 'const aberta = true;',
+  },
+  {
+    regra: 'Evento cancelado não altera a etapa',
+    de: "if (e.situacao_evento === 'CANCELADO') porque = 'CANCELADO';\n      else if (e.situacao_evento !== 'VIGENTE') porque = 'SITUACAO_DESCONHECIDA';",
+    para: "if (false) porque = 'CANCELADO';\n      else if (false) porque = 'SITUACAO_DESCONHECIDA';",
+  },
+  {
+    regra: 'Evento posterior à referência não altera a etapa',
+    de: "else if (soData(e.data_evento) > dataReferencia) porque = 'POSTERIOR';",
+    para: "else if (false) porque = 'POSTERIOR';",
+  },
+  {
+    regra: 'Evento do próprio dia da referência vale',
+    de: 'soData(e.data_evento) > dataReferencia',
+    para: 'soData(e.data_evento) >= dataReferencia',
+  },
+  {
+    regra: 'No empate de data vale o maior evento_id',
+    de: 'comparar(a.data_evento, b.data_evento) || numeroDoId(a.evento_id) - numeroDoId(b.evento_id));',
+    para: 'comparar(a.data_evento, b.data_evento));',
+  },
+  {
+    regra: 'Identificadores são normalizados antes de relacionar as abas',
+    de: "return String(valor == null ? '' : valor).replace(/\\s+/g, '').toUpperCase();",
+    para: "return String(valor == null ? '' : valor);",
+  },
+  {
+    regra: 'Linha repetida com o mesmo solicitacao_id não conta duas vezes',
+    de: 'identica: JSON.stringify(primeira) === JSON.stringify(s),\n        });\n        continue;',
+    para: 'identica: JSON.stringify(primeira) === JSON.stringify(s),\n        });',
+  },
+  {
+    regra: 'Entrar em Aguardando documentos exige motivo',
+    de: "dados.etapa === 'AGUARDANDO_DOCUMENTOS' && !motivo",
+    para: "dados.etapa === 'AGUARDANDO_DOCUMENTOS' && false",
+  },
+  {
+    regra: 'Pedido novo abre na data de referência',
+    de: 'data_abertura: dataReferencia,',
+    para: "data_abertura: '2026-01-01',",
+  },
+  {
+    regra: 'Evento novo recebe a data de referência',
+    de: 'data_evento: dataReferencia,',
+    para: "data_evento: '2026-01-01',",
+  },
+  {
+    regra: 'Eventos criados na aplicação vêm depois de todos os da carga',
+    de: "carga.eventos.map((e) => Object.assign({ origem: 'carga' }, e))\n      .concat(registros.eventos.map((e) => Object.assign({ origem: 'app' }, e)));",
+    para: "registros.eventos.map((e) => Object.assign({ origem: 'app' }, e))\n      .concat(carga.eventos.map((e) => Object.assign({ origem: 'carga' }, e)));",
+  },
+  {
+    regra: 'Pedido novo passa pelas mesmas regras da carga (atraso inclusive)',
+    de: 'const solicitacoes = carga.solicitacoes.concat(registros.solicitacoes);',
+    para: 'const solicitacoes = carga.solicitacoes;',
+  },
+  {
+    regra: 'Identificador novo vem do maior número já usado, não da quantidade',
+    de: 'const maior = ids.reduce((m, id) => Math.max(m, numeroDoId(id)), 0);',
+    para: 'const maior = ids.length;',
+  },
+  {
+    regra: 'Número de evento descartado da carga não é reaproveitado',
+    de: 'const ids = carga.idsDeEventos.concat(',
+    para: 'const ids = carga.eventos.map((e) => e.evento_id).concat(',
+  },
+  {
+    regra: 'Hipótese: na fila, a prioridade só desempata pedidos de mesmo prazo',
+    de: 'comparar(a.prazo_desejado, b.prazo_desejado) || peso(a) - peso(b);',
+    para: 'comparar(a.prazo_desejado, b.prazo_desejado);',
+  },
+];
+
+// Cópia de trabalho só com o que o teste das regras usa.
+const copia = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-quebras-'));
+for (const arquivo of [DOMINIO, TESTE, path.join('js', 'carga.js')]) {
+  fs.mkdirSync(path.dirname(path.join(copia, arquivo)), { recursive: true });
+  fs.copyFileSync(path.join(RAIZ, arquivo), path.join(copia, arquivo));
+}
+
+// Roda a suíte na cópia e devolve quantos testes ficaram vermelhos.
+function vermelhos() {
+  const execucao = spawnSync(process.execPath, ['--test', TESTE], { cwd: copia, encoding: 'utf8' });
+  const contagem = execucao.stdout.match(/^(?:ℹ|#) fail (\d+)/m);
+  return contagem ? Number(contagem[1]) : (execucao.status === 0 ? 0 : 1);
+}
+
+let escaparam = 0;
+try {
+  if (vermelhos() !== 0) throw new Error('A suíte já falha sem quebra nenhuma. Rode "npm test" primeiro.');
+
+  for (const { regra, de, para } of QUEBRAS) {
+    if (!original.includes(de)) {
+      console.log('NÃO ACHEI O TRECHO  ' + regra);
+      escaparam++;
+      continue;
+    }
+    fs.writeFileSync(path.join(copia, DOMINIO), original.replace(de, para));
+    const quantos = vermelhos();
+    if (quantos === 0) escaparam++;
+    console.log(quantos
+      ? 'acusou   ' + regra + '  (' + quantos + (quantos === 1 ? ' teste vermelho)' : ' testes vermelhos)')
+      : 'ESCAPOU  ' + regra);
+  }
+} finally {
+  fs.rmSync(copia, { recursive: true, force: true });
+}
+
+console.log(escaparam
+  ? '\n' + escaparam + ' quebra(s) passaram sem nenhum teste acusar.'
+  : '\nAs ' + QUEBRAS.length + ' quebras foram acusadas pelos testes.');
+process.exit(escaparam ? 1 : 0);

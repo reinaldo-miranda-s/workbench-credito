@@ -1,0 +1,997 @@
+// Testes de interface. Abrem a aplicação de verdade num navegador que já está
+// instalado (Edge ou Chrome, nada é baixado) e usam a tela como uma pessoa usaria.
+// O arquivo é aberto direto do disco (file://), sem servidor.
+// Cada teste começa com o navegador limpo: só a carga da planilha, nada gravado.
+// As capturas de tela vão para docs/evidencias/.
+//
+//   npm install               uma vez (playwright-core e axe-core, usados só aqui)
+//   npm run test:interface
+
+const { describe, test, before, after, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright-core');
+
+const RAIZ = path.join(__dirname, '..');
+const APP = pathToFileURL(path.join(RAIZ, 'index.html')).href;
+const EVIDENCIAS = path.join(RAIZ, 'docs', 'evidencias');
+const AXE = require.resolve('axe-core/axe.min.js');
+const JANELA = { viewport: { width: 1280, height: 860 }, locale: 'pt-BR' };
+
+let navegador;
+let contexto;
+let errosDaPagina;
+
+before(async () => {
+  fs.mkdirSync(EVIDENCIAS, { recursive: true });
+  for (const canal of ['msedge', 'chrome']) {
+    try {
+      navegador = await chromium.launch({ channel: canal });
+      return;
+    } catch (erro) {
+      // Esse navegador não está instalado: tenta o próximo.
+    }
+  }
+  throw new Error('Os testes de interface precisam do Edge ou do Chrome instalado.');
+});
+
+after(async () => {
+  if (navegador) await navegador.close();
+});
+
+beforeEach(async () => {
+  errosDaPagina = [];
+  contexto = await navegador.newContext(JANELA);
+});
+
+afterEach(async () => {
+  await contexto.close();
+  assert.deepEqual(errosDaPagina, [], 'a página não pode gerar erro de JavaScript');
+});
+
+// ---------- Apoio ----------
+
+async function abrir(rota = '#/comercial', emContexto = contexto) {
+  const page = await emContexto.newPage();
+  page.setDefaultTimeout(5000);
+  page.on('pageerror', (erro) => errosDaPagina.push(erro.message));
+  await page.goto(APP + rota);
+  return page;
+}
+
+// Trocar de tela pelo endereço, sem recarregar a página.
+const irPara = (page, rota) => page.goto(APP + rota);
+
+// A captura pega a página inteira; com diálogo aberto, só o que está na janela.
+// Antes de capturar a página inteira a rolagem volta ao topo: a fila de Riscos acompanha
+// a rolagem, e fotografada com a página rolada ela apareceria deslocada.
+async function captura(page, nome, paginaInteira = true) {
+  if (paginaInteira) await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: path.join(EVIDENCIAS, nome + '.png'), fullPage: paginaInteira });
+}
+const texto = async (alvo) => (await alvo.innerText()).replace(/\s+/g, ' ').trim();
+const focoEm = (page) => page.evaluate(() => document.activeElement.id);
+// Trocar de tela é um evento do navegador (hashchange) que chega um instante depois do clique.
+// Depois de navegar, o teste espera o foco chegar; se não chegar em 5 s, falha.
+const focoChegaEm = (page, id) => page.waitForFunction((esperado) => document.activeElement.id === esperado, id);
+const gravado = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('workbench-credito:registros')));
+const janelaAberta = (page) => page.locator('#dialogo').evaluate((janela) => janela.open);
+
+async function indicadores(page) {
+  const numero = async (id) => Number(await page.locator('#indicador-' + id + ' .indicador__valor').innerText());
+  return {
+    abertas: await numero('ABERTAS'),
+    aguardandoDocumentos: await numero('AGUARDANDO_DOCUMENTOS'),
+    emAtraso: await numero('EM_ATRASO'),
+  };
+}
+
+const codigosDaTabela = (page) => page.locator('tbody th').allInnerTexts();
+const codigosDaFila = (page) => page.locator('.fila .item .codigo').allInnerTexts();
+const textosDe = (alvo) => alvo.allInnerTexts().then((lista) => lista.map((t) => t.replace(/\s+/g, ' ').trim()));
+
+const PEDIDO = {
+  empresa: 'EMP-004',
+  tipo: 'Revisão',
+  descricao: 'Capital de giro de R$ 2 milhões, 12 meses, aval dos sócios.',
+  prioridade: 'Alta',
+  prazo: '2026-12-10',
+};
+
+async function enviarPedido(page, pedido = PEDIDO) {
+  await page.getByLabel('Empresa', { exact: true }).selectOption(pedido.empresa);
+  await page.getByRole('radio', { name: pedido.tipo }).check();
+  await page.getByLabel('Descrição do crédito').fill(pedido.descricao);
+  await page.getByRole('radio', { name: pedido.prioridade }).check();
+  await page.getByLabel('Prazo desejado').fill(pedido.prazo);
+  await page.getByRole('button', { name: 'Enviar solicitação' }).click();
+}
+
+async function mudarEtapa(page, id, etapa, motivo) {
+  await irPara(page, '#/riscos/' + id);
+  await page.getByRole('radio', { name: etapa }).check();
+  if (motivo) await page.locator('#mudanca-motivo').fill(motivo);
+  await page.getByRole('button', { name: 'Registrar mudança' }).click();
+}
+
+async function simular(page, dia) {
+  await page.locator('#relogio').click();
+  await page.getByLabel('Simular outro dia').fill(dia);
+  await page.getByRole('button', { name: 'Simular', exact: true }).click();
+}
+
+// O que o leitor de tela recebe como "inválido", lido da árvore de acessibilidade do navegador.
+async function anunciadosComoInvalidos(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  await cdp.detach();
+  return nodes
+    .filter((no) => !no.ignored && (no.properties || []).some((p) => p.name === 'invalid' && p.value.value !== 'false'))
+    .map((no) => (no.name ? no.name.value : no.role.value));
+}
+
+// ---------- Entrada pelo Comercial ----------
+
+describe('Entrada pelo Comercial', () => {
+  test('formulário vazio não é enviado: um resumo diz o que falta, cada campo repete a mensagem e nada é gravado', async () => {
+    const page = await abrir();
+    await page.getByRole('button', { name: 'Enviar solicitação' }).click();
+
+    const mensagens = [
+      'Escolha a empresa.',
+      'Escolha o tipo de solicitação.',
+      'Descreva o crédito solicitado.',
+      'Informe o prazo desejado.',
+    ];
+    assert.equal(await focoEm(page), 'resumo-de-erros', 'o foco vai para o resumo dos erros');
+    assert.equal(await texto(page.locator('#titulo-dos-erros')), 'Corrija 4 campos');
+    assert.deepEqual(await page.locator('#resumo-de-erros li').allInnerTexts(), mensagens);
+    assert.deepEqual(await page.locator('#form-pedido .erro').allInnerTexts(), mensagens);
+    assert.equal(await page.locator('#pedido-empresa').getAttribute('aria-invalid'), 'true');
+    assert.equal(await gravado(page), null, 'nada foi gravado');
+    await captura(page, '01-cadastro-campos-obrigatorios');
+
+    // Cada item do resumo leva ao campo que precisa de correção.
+    await page.getByRole('button', { name: 'Descreva o crédito solicitado.' }).click();
+    assert.equal(await focoEm(page), 'pedido-descricao');
+
+    await irPara(page, '#/gestao');
+    assert.equal((await codigosDaTabela(page)).length, 12, 'nenhum pedido novo apareceu');
+  });
+
+  test('faltando um campo só, o formulário diz qual e mantém o que já foi preenchido', async () => {
+    const page = await abrir();
+    await enviarPedido(page, { ...PEDIDO, descricao: '   ' });
+
+    assert.equal(await texto(page.locator('#titulo-dos-erros')), 'Corrija 1 campo');
+    assert.deepEqual(await page.locator('#form-pedido .erro').allInnerTexts(), ['Descreva o crédito solicitado.']);
+    assert.equal(await page.locator('#pedido-empresa').inputValue(), 'EMP-004');
+    assert.equal(await page.locator('#pedido-prazo').inputValue(), '2026-12-10');
+    assert.equal(await page.getByRole('radio', { name: 'Revisão' }).isChecked(), true);
+    assert.equal(await page.getByRole('radio', { name: 'Alta' }).isChecked(), true);
+  });
+
+  test('pedido válido recebe um código único, nasce Recebida na data da base e aparece nas três telas', async () => {
+    const page = await abrir();
+    await enviarPedido(page);
+
+    const confirmacao = await texto(page.locator('.confirmacao'));
+    assert.match(confirmacao, /Solicitação enviada/);
+    assert.match(confirmacao, /SOL-013/);
+    assert.match(confirmacao, /Recebida/);
+    assert.match(confirmacao, /Aberta em 01\/12\/2026 por COM-01/);
+    assert.doesNotMatch(confirmacao, /atraso/, 'prazo no futuro: não nasce em atraso');
+    assert.equal(await focoEm(page), 'titulo-pedido', 'o foco vai para a confirmação');
+    assert.match(await texto(page.locator('.cartoes')), /SOL-013/, 'entra em "Minhas solicitações"');
+    await captura(page, '02-cadastro-confirmacao');
+
+    await irPara(page, '#/riscos');
+    assert.ok((await codigosDaFila(page)).includes('SOL-013'), 'entra na fila de Riscos');
+
+    await irPara(page, '#/gestao');
+    assert.equal((await codigosDaTabela(page)).length, 13);
+    assert.deepEqual(await indicadores(page), { abertas: 10, aguardandoDocumentos: 3, emAtraso: 4 });
+
+    // O segundo pedido não repete o código do primeiro.
+    await irPara(page, '#/comercial');
+    await page.getByRole('button', { name: 'Abrir outra solicitação' }).click();
+    await enviarPedido(page, { ...PEDIDO, empresa: 'EMP-006', tipo: 'Nova análise' });
+    assert.match(await texto(page.locator('.confirmacao')), /SOL-014/);
+  });
+
+  test('o pedido sai com o perfil comercial que está escolhido', async () => {
+    const page = await abrir();
+    await page.getByLabel('Perfil simulado').selectOption('COM-03');
+    await enviarPedido(page);
+
+    assert.match(await texto(page.locator('.confirmacao')), /Aberta em 01\/12\/2026 por COM-03/);
+    assert.equal((await gravado(page)).solicitacoes[0].comercial_id, 'COM-03');
+  });
+
+  test('pedido novo com prazo que já passou é aceito e entra em atraso na hora', async () => {
+    const page = await abrir();
+    await enviarPedido(page, { ...PEDIDO, prazo: '2026-11-30' });
+
+    const confirmacao = await texto(page.locator('.confirmacao'));
+    assert.match(confirmacao, /SOL-013/);
+    assert.match(confirmacao, /já em atraso/);
+    assert.match(confirmacao, /30\/11\/2026 1 dia de atraso/);
+
+    await irPara(page, '#/gestao');
+    assert.deepEqual(await indicadores(page), { abertas: 10, aguardandoDocumentos: 3, emAtraso: 5 });
+    await page.locator('#indicador-EM_ATRASO').click();
+    // Mesmo prazo de SOL-009 e SOL-002 (30/11): a prioridade alta desempata, depois o código.
+    assert.deepEqual(await codigosDaTabela(page), ['SOL-007', 'SOL-001', 'SOL-009', 'SOL-013', 'SOL-002']);
+    await captura(page, '15-pedido-novo-ja-em-atraso');
+  });
+
+  test('ao escolher a empresa, o formulário avisa dos pedidos que ela já tem em aberto', async () => {
+    const page = await abrir();
+    await page.getByLabel('Empresa', { exact: true }).selectOption('EMP-001');
+    const dica = await texto(page.locator('#dica-empresa'));
+    assert.match(dica, /2 pedidos em aberto/);
+    assert.match(dica, /SOL-001/);
+    assert.match(dica, /SOL-007/);
+    assert.match(await texto(page.locator('#anuncio')), /2 pedidos em aberto/, 'o leitor de tela é avisado');
+    assert.equal(await page.locator('#pedido-empresa').inputValue(), 'EMP-001');
+  });
+
+  test('o que a pessoa digita aparece como texto, nunca como HTML', async () => {
+    const page = await abrir();
+    const digitado = '<img src=x onerror="document.title=\'invadido\'"> <b>negrito</b> & "aspas"';
+    const nadaVirouElemento = async (onde) =>
+      assert.equal(await page.locator('#tela img, #tela b, #dialogo img, #dialogo b').count(), 0, onde);
+
+    await enviarPedido(page, { ...PEDIDO, descricao: digitado });
+    assert.match(await texto(page.locator('.confirmacao')), /<b>negrito<\/b> & "aspas"/, 'aparece do jeito que foi digitado');
+    await nadaVirouElemento('confirmação do pedido');
+
+    await mudarEtapa(page, 'SOL-013', 'Aguardando documentos', digitado);
+    await page.getByLabel('Buscar por código ou empresa').fill('<b>busca</b>');
+    await nadaVirouElemento('Riscos: ficha, pendência, histórico e busca');
+
+    await irPara(page, '#/comercial');
+    await nadaVirouElemento('Comercial: cartão com a pendência');
+    await page.getByRole('button', { name: 'Ver histórico de SOL-013' }).click();
+    await nadaVirouElemento('janela de consulta');
+    assert.doesNotMatch(await page.title(), /invadido/);
+  });
+
+  test('o rascunho do formulário sobrevive a recarregar a página', async () => {
+    const page = await abrir();
+    await page.getByLabel('Empresa', { exact: true }).selectOption('EMP-002');
+    await page.getByLabel('Descrição do crédito').fill('Texto ainda não enviado');
+    await page.reload();
+
+    assert.equal(await page.locator('#pedido-empresa').inputValue(), 'EMP-002');
+    assert.equal(await page.locator('#pedido-descricao').inputValue(), 'Texto ainda não enviado');
+  });
+});
+
+// ---------- Andamento por Riscos ----------
+
+describe('Andamento por Riscos', () => {
+  test('a fila abre com o que está com Riscos, do prazo mais curto para o mais longo', async () => {
+    const page = await abrir('#/riscos');
+    assert.deepEqual(await codigosDaFila(page), ['SOL-001', 'SOL-009', 'SOL-002', 'SOL-010', 'SOL-005', 'SOL-006']);
+    assert.match(await texto(page.locator('#titulo-detalhe')), /SOL-001/, 'o primeiro da fila já vem aberto');
+    assert.deepEqual(await textosDe(page.locator('.filtro')),
+      ['Com Riscos 6', 'Recebida 2', 'Em análise 4', 'Aguardando documentos 3', 'Concluída 3', 'Todas 12']);
+    assert.equal(await page.locator('#filtro-COM_RISCOS').getAttribute('aria-pressed'), 'true');
+  });
+
+  test('clicar de novo no filtro ligado volta para o que está com Riscos', async () => {
+    const page = await abrir('#/riscos');
+    await page.locator('#filtro-TODAS').click();
+    assert.equal((await codigosDaFila(page)).length, 12);
+    await page.locator('#filtro-TODAS').click();
+    assert.equal((await codigosDaFila(page)).length, 6);
+    assert.equal(await page.locator('#filtro-COM_RISCOS').getAttribute('aria-pressed'), 'true');
+    assert.equal(await focoEm(page), 'filtro-TODAS', 'o foco fica no botão em que a pessoa clicou');
+  });
+
+  test('a busca acha o pedido pelo código ou pelo nome da empresa, sem tirar o cursor do campo', async () => {
+    const page = await abrir('#/riscos');
+    await page.getByLabel('Buscar por código ou empresa').fill('ficticia 05');
+    assert.deepEqual(await codigosDaFila(page), ['SOL-005']);
+    assert.equal(await focoEm(page), 'busca');
+    assert.equal(await texto(page.locator('#anuncio')), 'Mostrando 1 de 12 · Com Riscos · busca por "ficticia 05"', 'o leitor de tela é avisado');
+
+    await page.getByLabel('Buscar por código ou empresa').fill('sol-006');
+    assert.deepEqual(await codigosDaFila(page), ['SOL-006']);
+    assert.match(await texto(page.locator('#titulo-detalhe')), /SOL-001/, 'buscar não troca o pedido que está aberto ao lado');
+    await page.getByLabel('Perfil simulado').selectOption('RIS-02'); // redesenha a tela inteira
+    assert.match(await texto(page.locator('#titulo-detalhe')), /SOL-001/, 'nem quando a tela é redesenhada');
+    assert.deepEqual(await codigosDaFila(page), ['SOL-006'], 'e a busca continua valendo');
+  });
+
+  test('a busca ignora acentos e maiúsculas', async () => {
+    const page = await abrir('#/riscos');
+    await page.getByLabel('Buscar por código ou empresa').fill('FICTÍCIA 06');
+    assert.deepEqual(await codigosDaFila(page), ['SOL-006'], 'a planilha traz "Ficticia", sem acento');
+  });
+
+  // Teclado de celular e ditado escrevem "compondo" a palavra. Se o campo for
+  // recriado no meio da composição, o texto sai embaralhado.
+  test('a busca aceita texto escrito por composição, como no teclado do celular', async () => {
+    const page = await abrir('#/riscos');
+    await page.locator('#busca').focus();
+    const cdp = await page.context().newCDPSession(page);
+    for (const parcial of ['s', 'so', 'sol']) {
+      await cdp.send('Input.imeSetComposition', { text: parcial, selectionStart: parcial.length, selectionEnd: parcial.length });
+    }
+    await cdp.send('Input.insertText', { text: 'sol-009' });
+
+    assert.equal(await page.locator('#busca').inputValue(), 'sol-009');
+    assert.deepEqual(await codigosDaFila(page), ['SOL-009']);
+  });
+
+  test('quando o pedido procurado está fora do filtro, a busca oferece procurar em todas', async () => {
+    const page = await abrir('#/riscos');
+    await page.getByLabel('Buscar por código ou empresa').fill('sol-011');
+    assert.equal(await texto(page.locator('#recorte')), 'Mostrando 0 de 12 · Com Riscos · busca por "sol-011"');
+    assert.match(await texto(page.locator('.painel--fila .vazio')), /Nenhuma solicitação nesse filtro com "sol-011"/);
+
+    await page.getByRole('button', { name: 'Buscar em todas' }).click();
+    assert.deepEqual(await codigosDaFila(page), ['SOL-011']);
+    assert.equal(await page.locator('#busca').inputValue(), 'sol-011', 'a busca continua no campo');
+    assert.equal(await focoEm(page), 'filtro-TODAS', 'o botão sumiu: o foco vai para o filtro que ficou ligado');
+  });
+
+  test('busca sem resultado diz o que aconteceu e oferece limpar', async () => {
+    const page = await abrir('#/riscos');
+    await page.getByLabel('Buscar por código ou empresa').fill('zzz');
+    assert.equal(await texto(page.locator('#recorte')), 'Mostrando 0 de 12 · Com Riscos · busca por "zzz"');
+
+    await page.getByRole('button', { name: 'Limpar a busca' }).click();
+    assert.equal((await codigosDaFila(page)).length, 6);
+    assert.equal(await page.locator('#busca').inputValue(), '');
+    assert.equal(await focoEm(page), 'busca');
+  });
+
+  test('a fila tem rolagem própria e fica onde estava quando um pedido é aberto', async () => {
+    const page = await abrir('#/riscos');
+    await page.setViewportSize({ width: 1280, height: 520 });
+    await page.locator('#filtro-TODAS').click();
+    const painel = page.locator('#painel-da-fila');
+    const rolagem = () => painel.evaluate((el) => el.scrollTop);
+    await painel.evaluate((el) => { el.scrollTop = 150; });
+    assert.equal(await rolagem(), 150, 'com 12 pedidos a fila não cabe em 520 px de altura e rola por dentro');
+
+    // SOL-009 está à vista com a fila nessa posição e também com ela no topo.
+    await page.locator('#item-SOL-009').click();
+    await focoChegaEm(page, 'titulo-detalhe');
+    assert.match(await texto(page.locator('#titulo-detalhe')), /SOL-009/);
+    assert.equal(await rolagem(), 150, 'a fila ficou onde estava');
+  });
+
+  test('a ficha separa com quem está o pedido de há quanto tempo ele está na etapa', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    assert.match(await texto(page.locator('.ficha')), /Com quem está Riscos Na etapa há 2 dias/);
+
+    await irPara(page, '#/riscos/SOL-007');
+    assert.match(await texto(page.locator('.ficha')), /Com quem está Comercial · COM-02 Na etapa há 6 dias/);
+    assert.match(await texto(page.locator('.pendencia')), /Pendência registrada por RIS-02 em 25\/11\/2026/);
+    assert.match(await texto(page.locator('#form-mudanca')), /Quando o Comercial enviar o que falta, mova para Em análise/);
+
+    await irPara(page, '#/riscos/SOL-004');
+    assert.match(await texto(page.locator('.ficha')), /Com quem está Ninguém Na etapa desde 25\/11\/2026/);
+  });
+
+  test('mover para Aguardando documentos sem motivo é bloqueado e nada é registrado', async () => {
+    const page = await abrir();
+    await mudarEtapa(page, 'SOL-001', 'Aguardando documentos');
+
+    assert.equal(await texto(page.locator('#erro-motivo')), 'Diga o que falta. Sem o motivo, o Comercial não sabe o que enviar.');
+    assert.equal(await focoEm(page), 'mudanca-motivo');
+    assert.match(await texto(page.locator('.detalhe__topo')), /Em análise/, 'a etapa não mudou');
+    assert.equal(await gravado(page), null, 'nada foi gravado');
+    await captura(page, '03-pendencia-sem-motivo');
+
+    await irPara(page, '#/gestao');
+    assert.deepEqual(await indicadores(page), { abertas: 9, aguardandoDocumentos: 3, emAtraso: 4 });
+  });
+
+  test('o erro de um pedido não aparece no formulário de outro', async () => {
+    const page = await abrir();
+    await mudarEtapa(page, 'SOL-001', 'Aguardando documentos');
+    assert.equal(await page.locator('#erro-motivo').count(), 1, 'SOL-001 foi recusada por falta de motivo');
+
+    await irPara(page, '#/riscos/SOL-002');
+    await page.locator('#mudanca-motivo').fill('Cliente pediu urgência');
+    await page.locator('#filtro-EM_ANALISE').click(); // qualquer coisa que redesenhe a tela
+    assert.match(await texto(page.locator('#titulo-detalhe')), /SOL-002/);
+    assert.equal(await page.locator('#erro-motivo').count(), 0, 'SOL-002 não herda o erro da SOL-001');
+    assert.equal(await page.locator('#mudanca-motivo').inputValue(), 'Cliente pediu urgência', 'e o que foi digitado continua lá');
+  });
+
+  test('o atalho de motivo frequente escreve no campo e deixa o cursor no fim do texto', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    await page.getByRole('radio', { name: 'Aguardando documentos' }).check();
+    await page.getByRole('button', { name: 'Balancete recente' }).click();
+    await page.getByRole('button', { name: 'Documentos da garantia' }).click();
+
+    const campo = page.locator('#mudanca-motivo');
+    assert.equal(await campo.inputValue(), 'Balancete recente; Documentos da garantia');
+    assert.equal(await focoEm(page), 'mudanca-motivo');
+    assert.equal(await campo.evaluate((el) => el.selectionStart), 'Balancete recente; Documentos da garantia'.length);
+  });
+
+  test('com motivo, a mudança entra no histórico com data e perfil, e o Comercial vê o que falta', async () => {
+    const page = await abrir('#/riscos');
+    await page.getByLabel('Perfil simulado').selectOption('RIS-02');
+    await mudarEtapa(page, 'SOL-001', 'Aguardando documentos', 'Balanço e DRE de 2025');
+
+    assert.equal(await texto(page.locator('#feito')), 'SOL-001 passou para Aguardando documentos. Registrado como EVT-016.');
+    assert.equal(await focoEm(page), 'feito');
+    const maisRecente = await texto(page.locator('.historico li').first());
+    assert.match(maisRecente, /01\/12\/2026/);
+    assert.match(maisRecente, /Aguardando documentos/);
+    assert.match(maisRecente, /etapa atual/);
+    assert.match(maisRecente, /Balanço e DRE de 2025/);
+    assert.match(maisRecente, /RIS-02/);
+    assert.match(maisRecente, /EVT-016/);
+    await captura(page, '04-pendencia-registrada-com-historico');
+
+    // SOL-001 é do COM-02: é ele quem precisa ver a pendência.
+    await irPara(page, '#/comercial');
+    await page.getByLabel('Perfil simulado').selectOption('COM-02');
+    const cartao = await texto(page.locator('.cartao', { hasText: 'SOL-001' }));
+    assert.match(cartao, /Parado esperando você desde hoje/);
+    assert.match(cartao, /Falta: Balanço e DRE de 2025/);
+    assert.match(cartao, /Envie o que falta a RIS-02/);
+    await captura(page, '05-comercial-ve-o-que-falta');
+
+    await irPara(page, '#/gestao');
+    assert.deepEqual(await indicadores(page), { abertas: 9, aguardandoDocumentos: 4, emAtraso: 4 });
+    assert.match(await texto(page.locator('#indicador-EM_ATRASO')), /2 com Riscos · 2 com o Comercial/);
+  });
+
+  test('concluir tira o pedido de abertas, de aguardando documentos e de em atraso', async () => {
+    const page = await abrir();
+    await mudarEtapa(page, 'SOL-007', 'Concluída');
+    await irPara(page, '#/gestao');
+    assert.deepEqual(await indicadores(page), { abertas: 8, aguardandoDocumentos: 2, emAtraso: 3 });
+  });
+
+  test('qualquer mudança de etapa é aceita se for registrada, inclusive reabrir uma concluída', async () => {
+    const page = await abrir();
+    await mudarEtapa(page, 'SOL-004', 'Em análise');
+
+    assert.match(await texto(page.locator('#feito')), /SOL-004 passou para Em análise/);
+    assert.equal(await page.locator('.historico li').count(), 3, 'abertura, EVT-004 da carga e o evento novo');
+    await irPara(page, '#/gestao');
+    assert.deepEqual(await indicadores(page), { abertas: 10, aguardandoDocumentos: 3, emAtraso: 4 });
+  });
+});
+
+// ---------- Gestão ----------
+
+describe('Gestão', () => {
+  test('indicadores da carga em 01/12/2026: 9 abertas, 3 aguardando documentos, 4 em atraso', async () => {
+    const page = await abrir('#/gestao');
+    assert.deepEqual(await indicadores(page), { abertas: 9, aguardandoDocumentos: 3, emAtraso: 4 });
+    assert.match(await texto(page.locator('#indicador-ABERTAS')), /de 12 solicitações/);
+    assert.match(await texto(page.locator('#indicador-EM_ATRASO')), /3 com Riscos · 1 com o Comercial/);
+    assert.deepEqual(await textosDe(page.locator('.filtro')),
+      ['Todas 12', 'Recebida 2', 'Em análise 4', 'Aguardando documentos 3', 'Concluída 3']);
+    assert.deepEqual(await textosDe(page.locator('thead th')),
+      ['Solicitação', 'Empresa', 'Etapa', 'Com quem está', 'Na etapa', 'Prazo desejado', 'Tipo', 'Prioridade']);
+    await captura(page, '06-gestao-indicadores-da-carga');
+  });
+
+  test('cada indicador filtra a tabela para exatamente os pedidos que ele conta', async () => {
+    const page = await abrir('#/gestao');
+
+    await page.locator('#indicador-EM_ATRASO').click();
+    assert.deepEqual(await codigosDaTabela(page), ['SOL-007', 'SOL-001', 'SOL-009', 'SOL-002']);
+    assert.equal(await texto(page.locator('#recorte')), 'Mostrando 4 de 12 · Em atraso');
+    assert.equal(await focoEm(page), 'indicador-EM_ATRASO', 'o foco continua no indicador');
+    assert.equal(await texto(page.locator('#anuncio')), 'Mostrando 4 de 12 · Em atraso', 'o leitor de tela é avisado');
+    await captura(page, '07-gestao-filtro-em-atraso');
+
+    await page.locator('#indicador-AGUARDANDO_DOCUMENTOS').click();
+    assert.deepEqual(await codigosDaTabela(page), ['SOL-007', 'SOL-003', 'SOL-011']);
+
+    await page.locator('#indicador-ABERTAS').click();
+    assert.equal((await codigosDaTabela(page)).length, 9);
+
+    await page.getByRole('button', { name: 'Limpar filtro' }).click();
+    assert.equal((await codigosDaTabela(page)).length, 12);
+    assert.equal(await focoEm(page), 'filtro-TODAS', 'o botão sumiu: o foco vai para o filtro que ficou ligado');
+  });
+
+  test('clicar de novo no indicador ligado volta para a lista completa', async () => {
+    const page = await abrir('#/gestao');
+    await page.locator('#indicador-EM_ATRASO').click();
+    await page.locator('#indicador-EM_ATRASO').click();
+    assert.equal((await codigosDaTabela(page)).length, 12);
+    assert.equal(await page.locator('#indicador-EM_ATRASO').getAttribute('aria-pressed'), 'false');
+    assert.equal(await focoEm(page), 'indicador-EM_ATRASO');
+  });
+
+  test('filtro por etapa mostra só os pedidos daquela etapa', async () => {
+    const page = await abrir('#/gestao');
+    await page.locator('#filtro-CONCLUIDA').click();
+    assert.deepEqual(await codigosDaTabela(page), ['SOL-004', 'SOL-008', 'SOL-012']);
+    await page.locator('#filtro-RECEBIDA').click();
+    assert.deepEqual(await codigosDaTabela(page), ['SOL-009', 'SOL-005']);
+    assert.equal(await page.locator('#filtro-RECEBIDA').getAttribute('aria-pressed'), 'true');
+  });
+
+  test('prazo igual à data de referência não é atraso: SOL-003 e SOL-010 vencem hoje', async () => {
+    const page = await abrir('#/gestao');
+    assert.match(await texto(page.locator('tbody tr', { hasText: 'SOL-003' })), /01\/12\/2026 vence hoje/);
+    assert.match(await texto(page.locator('tbody tr', { hasText: 'SOL-010' })), /01\/12\/2026 vence hoje/);
+    await page.locator('#indicador-EM_ATRASO').click();
+    const atrasadas = await codigosDaTabela(page);
+    assert.ok(!atrasadas.includes('SOL-003') && !atrasadas.includes('SOL-010'));
+  });
+
+  test('o detalhe aberto pela gestão é só consulta e leva para Riscos', async () => {
+    const page = await abrir('#/gestao');
+    await page.getByRole('button', { name: 'SOL-002' }).click();
+    assert.equal(await page.locator('#dialogo #form-mudanca').count(), 0);
+    await page.getByRole('link', { name: 'Abrir em Riscos' }).click();
+    assert.match(page.url(), /#\/riscos\/SOL-002$/);
+    await focoChegaEm(page, 'titulo-detalhe');
+  });
+});
+
+// ---------- Tratamento da carga ----------
+
+describe('Tratamento da carga', () => {
+  test('linha repetida não conta duas vezes: 14 linhas da planilha, 12 pedidos', async () => {
+    const page = await abrir('#/gestao');
+    const codigos = await codigosDaTabela(page);
+    assert.equal(codigos.length, 12);
+    assert.equal(codigos.filter((c) => c === 'SOL-002').length, 1);
+    assert.equal(codigos.filter((c) => c === 'SOL-008').length, 1);
+
+    await page.getByRole('button', { name: 'Sobre os dados' }).click();
+    const relatorio = await texto(page.locator('#dialogo'));
+    assert.match(relatorio, /14 linhas viraram 12 pedidos/);
+    assert.match(relatorio, /linha 14 \(SOL-002\) e linha 15 \(SOL-008\)/);
+    assert.match(relatorio, /" emp-003 " virou EMP-003/);
+    assert.match(relatorio, /" sol-004 " virou SOL-004/);
+    await captura(page, '08-duplicidade-e-chaves-tratadas', false);
+  });
+
+  test('identificador com espaço e caixa diferente é relacionado: SOL-003 acha a empresa e SOL-004 acha o evento', async () => {
+    const page = await abrir('#/gestao');
+    assert.match(await texto(page.locator('tbody tr', { hasText: 'SOL-003' })), /Empresa Ficticia 03/);
+    assert.match(await texto(page.locator('tbody tr', { hasText: 'SOL-004' })), /Concluída/);
+  });
+
+  test('evento cancelado não altera a etapa: SOL-002 continua Em análise e o histórico mostra por quê', async () => {
+    const page = await abrir('#/riscos/SOL-002');
+    assert.match(await texto(page.locator('.detalhe__topo')), /Em análise/);
+    const cancelado = await texto(page.locator('.historico li.nao-vale'));
+    assert.match(cancelado, /EVT-013/);
+    assert.match(cancelado, /Concluída/);
+    assert.match(cancelado, /Cancelado: não altera a etapa/);
+    assert.match(await texto(page.locator('.historico li', { hasText: 'EVT-002' })), /etapa atual/);
+    await captura(page, '09-evento-cancelado');
+  });
+
+  test('evento futuro não altera a etapa na data da base e passa a valer quando a data chega', async () => {
+    const page = await abrir('#/riscos/SOL-005');
+    const futuro = page.locator('.historico li', { hasText: 'EVT-014' });
+    assert.match(await texto(page.locator('.detalhe__topo')), /Recebida/);
+    assert.match(await texto(futuro), /Posterior à data de referência: ainda não vale/);
+    assert.doesNotMatch(await texto(futuro), /etapa atual/);
+    assert.equal(await page.locator('.historico li.nao-vale').count(), 0, 'evento futuro não é riscado: ele ainda vai valer');
+    await captura(page, '10-evento-futuro-na-data-da-base');
+
+    await simular(page, '2026-12-03');
+    assert.match(await texto(page.locator('.detalhe__topo')), /Concluída/);
+    assert.match(await texto(futuro), /etapa atual/);
+    assert.equal(await page.locator('#form-mudanca').count(), 0, 'simulação é só leitura');
+    await captura(page, '11-evento-futuro-simulando-03-12');
+
+    await irPara(page, '#/gestao');
+    assert.deepEqual(await indicadores(page), { abertas: 8, aguardandoDocumentos: 3, emAtraso: 7 });
+    await irPara(page, '#/comercial');
+    assert.equal(await page.locator('#form-pedido').count(), 0, 'simulação é só leitura');
+
+    await page.getByRole('button', { name: 'Voltar para 01/12/2026' }).first().click();
+    await irPara(page, '#/gestao');
+    assert.deepEqual(await indicadores(page), { abertas: 9, aguardandoDocumentos: 3, emAtraso: 4 });
+  });
+
+  test('evento registrado na aplicação fica depois de todos os da carga, e o histórico marca qual define a etapa', async () => {
+    const page = await abrir();
+    await mudarEtapa(page, 'SOL-005', 'Em análise');
+    await simular(page, '2026-12-03');
+
+    // Em 03/12 o EVT-014 (Concluída) já vale, mas o evento criado na aplicação continua sendo o mais recente.
+    assert.match(await texto(page.locator('.detalhe__topo')), /Em análise/);
+    const linhas = await textosDe(page.locator('.historico li'));
+    assert.match(linhas[0], /EVT-016/);
+    assert.match(linhas[0], /etapa atual/);
+    assert.match(linhas[1], /EVT-014/);
+    assert.equal(linhas.filter((linha) => linha.includes('etapa atual')).length, 1, 'só um evento define a etapa');
+  });
+
+  test('a simulação só anda para frente: dia anterior à base é recusado e o campo mantém o que foi digitado', async () => {
+    const page = await abrir('#/gestao');
+    await simular(page, '2026-11-20');
+
+    assert.equal(await texto(page.locator('#erro-data')), 'Escolha um dia a partir de 01/12/2026. A simulação só anda para frente.');
+    assert.equal(await page.locator('#data-simulada').inputValue(), '2026-11-20');
+    assert.equal(await focoEm(page), 'data-simulada');
+    assert.match(await texto(page.locator('#relogio')), /Data de referência 01\/12\/2026/, 'a data não mudou');
+  });
+
+  test('último evento vigente define a etapa: SOL-001 está Em análise pelo EVT-015', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    assert.match(await texto(page.locator('.detalhe__topo')), /Em análise/);
+    assert.match(await texto(page.locator('.historico li').first()), /EVT-015/);
+    assert.match(await texto(page.locator('.historico li').first()), /etapa atual/);
+  });
+});
+
+// ---------- Persistência ----------
+
+describe('Persistência', () => {
+  test('o que foi criado continua lá depois de recarregar a página', async () => {
+    const page = await abrir();
+    await enviarPedido(page);
+    await mudarEtapa(page, 'SOL-013', 'Aguardando documentos', 'Contrato social e última alteração');
+    await page.reload();
+
+    assert.match(await texto(page.locator('.detalhe__topo')), /SOL-013/);
+    assert.match(await texto(page.locator('.detalhe__topo')), /Aguardando documentos/);
+    assert.match(await texto(page.locator('.pendencia')), /Contrato social e última alteração/);
+    await irPara(page, '#/gestao');
+    assert.deepEqual(await indicadores(page), { abertas: 10, aguardandoDocumentos: 4, emAtraso: 4 });
+    await captura(page, '12-persistencia-depois-de-recarregar');
+
+    // No navegador fica só o que nasceu na aplicação; a carga não é copiada.
+    const registros = await gravado(page);
+    assert.deepEqual(registros.solicitacoes.map((s) => s.solicitacao_id), ['SOL-013']);
+    assert.deepEqual(registros.eventos.map((e) => e.evento_id), ['EVT-016']);
+  });
+
+  test('restaurar a carga inicial apaga só o que foi criado na aplicação e confirma na própria janela', async () => {
+    const page = await abrir();
+    await enviarPedido(page);
+    await page.getByRole('button', { name: 'Sobre os dados' }).click();
+    assert.match(await texto(page.locator('#dialogo')), /O que foi criado na aplicação: 1 pedido\./);
+    await page.getByRole('button', { name: 'Restaurar a carga inicial' }).click();
+    assert.equal(await focoEm(page), 'restaurar-nao', 'a confirmação começa no botão que não apaga');
+    await page.getByRole('button', { name: 'Sim, apagar' }).click();
+
+    assert.equal(await janelaAberta(page), true, 'a janela continua aberta para mostrar o resultado');
+    assert.equal(await texto(page.locator('#feito-dialogo')), 'Carga inicial restaurada.');
+    assert.equal(await focoEm(page), 'feito-dialogo');
+    assert.match(await texto(page.locator('#dialogo')), /Nada foi criado na aplicação ainda/);
+    assert.equal(await gravado(page), null);
+
+    await irPara(page, '#/gestao');
+    assert.equal((await codigosDaTabela(page)).length, 12);
+    assert.deepEqual(await indicadores(page), { abertas: 9, aguardandoDocumentos: 3, emAtraso: 4 });
+  });
+
+  test('durante a simulação de data não dá para restaurar a carga: é só leitura', async () => {
+    const page = await abrir();
+    await enviarPedido(page);
+    await simular(page, '2026-12-03');
+    await page.getByRole('button', { name: 'Sobre os dados' }).click();
+
+    assert.equal(await page.getByRole('button', { name: 'Restaurar a carga inicial' }).count(), 0);
+    assert.match(await texto(page.locator('#dialogo')), /Para restaurar a carga inicial, volte para a data da base/);
+    assert.equal((await gravado(page)).solicitacoes.length, 1, 'o pedido criado continua gravado');
+  });
+
+  test('outra aba aberta vê a mudança sem precisar recarregar', async () => {
+    const gestao = await abrir('#/gestao');
+    const comercial = await abrir('#/comercial');
+    await enviarPedido(comercial);
+
+    await gestao.waitForFunction(() => document.querySelector('#indicador-ABERTAS .indicador__valor').textContent === '10');
+    assert.equal((await codigosDaTabela(gestao)).length, 13);
+  });
+
+  test('com a gravação bloqueada pelo navegador, a aplicação avisa uma vez e segue funcionando em memória', async () => {
+    await contexto.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', { get() { throw new Error('acesso bloqueado'); } });
+    });
+    const page = await abrir();
+    const alerta = page.locator('[role="alert"]');
+    assert.match(await texto(alerta), /Este navegador não está deixando gravar/);
+    await alerta.evaluate((el) => { el.dataset.primeiro = 'sim'; });
+
+    await enviarPedido(page);
+    assert.match(await texto(page.locator('.confirmacao')), /SOL-013/);
+    await simular(page, '2026-12-03');
+    assert.match(await texto(page.locator('.faixa--simulacao')), /Simulando o dia 03\/12\/2026/);
+    assert.equal(await alerta.getAttribute('data-primeiro'), 'sim', 'o alerta não foi inserido de novo: o leitor de tela não repete');
+  });
+});
+
+// ---------- Acessibilidade (WCAG 2.2, níveis A e AA) ----------
+
+describe('Acessibilidade', () => {
+  // O que a WCAG 1.4.12 pede que a pessoa possa aplicar sem perder conteúdo.
+  const ESPACAMENTO_DE_TEXTO = '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }';
+
+  async function violacoes(page) {
+    await page.addScriptTag({ path: AXE });
+    return page.evaluate(async () => {
+      const resultado = await window.axe.run(document, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
+        preload: false,
+      });
+      return resultado.violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.target.join(' ')).join(' | '));
+    });
+  }
+
+  test('axe-core não encontra violação em nenhuma tela, estado de erro ou diálogo', async () => {
+    const page = await abrir();
+    const conferir = async (estado) => assert.deepEqual(await violacoes(page), [], estado);
+
+    await conferir('Comercial');
+    await page.getByRole('button', { name: 'Enviar solicitação' }).click();
+    await conferir('Comercial com erros de validação');
+    await page.getByLabel('Empresa', { exact: true }).selectOption('EMP-001');
+    await conferir('Comercial com o aviso de pedidos em aberto');
+    await enviarPedido(page, { ...PEDIDO, prazo: '2026-11-30' });
+    await conferir('Comercial com a confirmação de um pedido que nasceu em atraso');
+
+    await irPara(page, '#/riscos');
+    await conferir('Riscos');
+    await page.getByLabel('Buscar por código ou empresa').fill('sol-011');
+    await conferir('Riscos com busca sem resultado');
+    await mudarEtapa(page, 'SOL-001', 'Aguardando documentos');
+    await conferir('Riscos com erro de pendência sem motivo');
+    await page.locator('#mudanca-motivo').fill('Balancete recente');
+    await page.getByRole('button', { name: 'Registrar mudança' }).click();
+    await conferir('Riscos depois de registrar');
+
+    await irPara(page, '#/gestao');
+    await conferir('Gestão');
+    await page.locator('#indicador-EM_ATRASO').click();
+    await conferir('Gestão filtrada');
+    await page.getByRole('button', { name: 'SOL-002' }).click();
+    await conferir('Diálogo de consulta');
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Sobre os dados' }).click();
+    await conferir('Diálogo Sobre os dados');
+    await page.getByRole('button', { name: 'Restaurar a carga inicial' }).click();
+    await conferir('Diálogo Sobre os dados pedindo confirmação');
+    await page.keyboard.press('Escape');
+
+    await page.locator('#relogio').click();
+    await conferir('Diálogo Data de referência');
+    await page.getByLabel('Simular outro dia').fill('2026-12-03');
+    await page.getByRole('button', { name: 'Simular', exact: true }).click();
+    await conferir('Gestão em simulação');
+  });
+
+  // O axe não mede o contraste com o mouse em cima. Este é o par mais apertado da tela:
+  // o link da tabela dentro da linha realçada.
+  test('com o mouse em cima, o link da tabela mantém contraste de pelo menos 4,5:1', async () => {
+    const page = await abrir('#/gestao');
+    await page.locator('#ver-SOL-001').hover();
+    const contraste = await page.evaluate(() => {
+      // Luminância relativa e razão de contraste, como define a WCAG.
+      const luminancia = (cor) => {
+        const [r, g, b] = cor.match(/[\d.]+/g).slice(0, 3).map((valor) => {
+          const c = Number(valor) / 255;
+          return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const link = document.getElementById('ver-SOL-001');
+      const texto = luminancia(getComputedStyle(link).color);
+      const fundo = luminancia(getComputedStyle(link.closest('tr')).backgroundColor);
+      return (Math.max(texto, fundo) + 0.05) / (Math.min(texto, fundo) + 0.05);
+    });
+    assert.ok(contraste >= 4.5, 'o contraste ficou em ' + contraste.toFixed(2) + ':1');
+  });
+
+  test('campo obrigatório vazio só é anunciado como inválido depois de um envio recusado', async () => {
+    const page = await abrir();
+    assert.deepEqual(await anunciadosComoInvalidos(page), [], 'formulário de pedido antes de qualquer envio');
+
+    await page.getByRole('button', { name: 'Enviar solicitação' }).click();
+    const depoisDaRecusa = await anunciadosComoInvalidos(page);
+    for (const campo of ['Empresa', 'Nova análise', 'Descrição do crédito', 'Prazo desejado']) {
+      assert.ok(depoisDaRecusa.includes(campo), campo + ' passa a ser anunciado como inválido');
+    }
+    assert.ok(!depoisDaRecusa.includes('Normal'), 'a prioridade já vem preenchida: não tem erro');
+
+    await irPara(page, '#/riscos/SOL-001');
+    assert.deepEqual(await anunciadosComoInvalidos(page), [], 'formulário de andamento antes de qualquer envio');
+    await page.locator('#relogio').click();
+    assert.deepEqual(await anunciadosComoInvalidos(page), [], 'janela da data de referência');
+  });
+
+  test('a jornada inteira funciona só com o teclado', async () => {
+    const page = await abrir();
+    const tecla = (nome) => page.keyboard.press(nome);
+    const tabAte = async (id) => {
+      for (let i = 0; i < 80; i++) {
+        await tecla('Tab');
+        if (await focoEm(page) === id) return;
+      }
+      assert.fail('a tecla Tab não chegou em #' + id);
+    };
+
+    // Comercial abre o pedido.
+    await tabAte('pedido-empresa');
+    for (let i = 0; i < 4; i++) await tecla('ArrowDown');
+    assert.equal(await page.locator('#pedido-empresa').inputValue(), 'EMP-004');
+    await tabAte('tipo-NOVA_ANALISE');
+    await tecla('ArrowRight');
+    await tabAte('pedido-descricao');
+    await page.keyboard.type('Capital de giro, 12 meses, aval dos sócios.');
+    await tabAte('pedido-prazo');
+    await page.keyboard.type('10122026');
+    assert.equal(await page.locator('#pedido-prazo').inputValue(), '2026-12-10');
+    await tabAte('enviar-pedido');
+    await tecla('Enter');
+    assert.equal(await focoEm(page), 'titulo-pedido');
+    assert.match(await texto(page.locator('.confirmacao')), /SOL-013/);
+    assert.match(await texto(page.locator('.confirmacao')), /Revisão/i);
+
+    // Daqui vai para a fila de Riscos e registra a pendência.
+    await tabAte('ver-na-fila');
+    await tecla('Enter');
+    await focoChegaEm(page, 'titulo-detalhe');
+    await tabAte('etapa-EM_ANALISE');
+    await tecla('ArrowRight');
+    assert.equal(await focoEm(page), 'etapa-AGUARDANDO_DOCUMENTOS', 'o foco acompanha a opção escolhida');
+    await tabAte('mudanca-motivo');
+    await page.keyboard.type('Balancete recente');
+    await tabAte('registrar');
+    await tecla('Enter');
+    assert.equal(await focoEm(page), 'feito');
+    assert.match(await texto(page.locator('#feito')), /SOL-013 passou para Aguardando documentos/);
+
+    // E confere na Gestão.
+    await tabAte('area-gestao');
+    const contorno = await page.evaluate(() => {
+      const estilo = getComputedStyle(document.activeElement);
+      return estilo.outlineStyle + ' ' + estilo.outlineWidth;
+    });
+    assert.equal(contorno, 'solid 2px', 'quem navega pelo teclado vê onde o foco está');
+    await page.locator('.topo').screenshot({ path: path.join(EVIDENCIAS, '13-foco-visivel-no-teclado.png') });
+    await tecla('Enter');
+    await focoChegaEm(page, 'titulo-da-tela');
+    assert.deepEqual(await indicadores(page), { abertas: 10, aguardandoDocumentos: 4, emAtraso: 4 });
+  });
+
+  test('"Ir para o conteúdo" leva o foco ao conteúdo sem trocar de tela', async () => {
+    const page = await abrir('#/gestao');
+    await page.keyboard.press('Tab');
+    assert.equal(await texto(page.locator(':focus')), 'Ir para o conteúdo');
+    await page.keyboard.press('Enter');
+    assert.equal(await focoEm(page), 'tela');
+    assert.equal(await texto(page.locator('h1')), 'Gestão');
+  });
+
+  test('o foco não se perde quando a tela é redesenhada', async () => {
+    const page = await abrir('#/riscos');
+    await page.locator('#filtro-AGUARDANDO_DOCUMENTOS').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await focoEm(page), 'filtro-AGUARDANDO_DOCUMENTOS');
+    assert.deepEqual(await codigosDaFila(page), ['SOL-007', 'SOL-003', 'SOL-011']);
+    assert.match(await texto(page.locator('#anuncio')), /Mostrando 3 de 12/);
+
+    // Fechar um diálogo devolve o foco para quem abriu.
+    await irPara(page, '#/gestao');
+    await page.getByRole('button', { name: 'SOL-009' }).click();
+    assert.equal(await focoEm(page), 'titulo-dialogo');
+    await page.keyboard.press('Escape');
+    assert.equal(await focoEm(page), 'ver-SOL-009');
+  });
+
+  test('voltar no navegador leva o foco para o título do pedido que ficou na tela', async () => {
+    const page = await abrir('#/riscos');
+    await page.locator('#item-SOL-009').click();
+    await focoChegaEm(page, 'titulo-detalhe');
+    await page.locator('#etapa-EM_ANALISE').focus();
+
+    await page.goBack();
+    await page.waitForFunction(() => document.getElementById('titulo-detalhe').textContent.includes('SOL-001'));
+    await focoChegaEm(page, 'titulo-detalhe');
+  });
+
+  test('clicar fora fecha a janela, mas arrastar de dentro para fora (selecionando um texto) não fecha', async () => {
+    const page = await abrir('#/gestao');
+    await page.locator('#relogio').click();
+    const caixa = await page.locator('#dialogo').boundingBox();
+    const dentro = [caixa.x + 60, caixa.y + 60];
+    const fora = [caixa.x - 40, caixa.y + 60];
+
+    await page.mouse.move(...dentro);
+    await page.mouse.down();
+    await page.mouse.move(...fora);
+    await page.mouse.up();
+    assert.equal(await janelaAberta(page), true, 'continua aberta depois de arrastar');
+
+    await page.mouse.click(...fora);
+    assert.equal(await janelaAberta(page), false, 'clique no fundo fecha');
+    assert.equal(await focoEm(page), 'relogio', 'e o foco volta para quem abriu');
+  });
+
+  test('em 320 px de largura (zoom de 400%) a página não rola para os lados', async () => {
+    const page = await abrir();
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const rota of ['#/comercial', '#/riscos', '#/gestao']) {
+      await irPara(page, rota);
+      const largura = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(largura <= 320, rota + ' ficou com ' + largura + ' px de largura');
+    }
+    await captura(page, '14-gestao-em-320px');
+  });
+
+  test('em tela estreita, o que vem antes no Tab também aparece antes na tela', async () => {
+    const page = await abrir();
+    await page.setViewportSize({ width: 320, height: 640 });
+    const topoDe = async (id) => (await page.locator('#' + id).boundingBox()).y;
+    assert.ok(await topoDe('area-gestao') < await topoDe('relogio'), 'o menu das áreas vem antes do botão da data, no Tab e na tela');
+  });
+
+  test('com o espaçamento de texto da WCAG 1.4.12 em 320 px, nada é cortado nem rola para os lados', async () => {
+    const page = await abrir();
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addStyleTag({ content: ESPACAMENTO_DE_TEXTO });
+
+    // O nome da empresa escolhida cabe inteiro na caixa de seleção.
+    await page.getByLabel('Empresa', { exact: true }).selectOption('EMP-001');
+    const sobra = await page.locator('#pedido-empresa').evaluate((caixa) => {
+      const estilo = getComputedStyle(caixa);
+      const medida = document.createElement('span');
+      medida.textContent = caixa.selectedOptions[0].textContent;
+      medida.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:' + estilo.font +
+        ';letter-spacing:' + estilo.letterSpacing + ';word-spacing:' + estilo.wordSpacing;
+      document.body.appendChild(medida);
+      const largura = medida.getBoundingClientRect().width;
+      medida.remove();
+      return caixa.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight) - largura;
+    });
+    assert.ok(sobra >= 20, 'depois do texto sobram ' + Math.round(sobra) + ' px na caixa, e a seta ocupa uns 20');
+
+    for (const rota of ['#/comercial', '#/riscos', '#/gestao']) {
+      await irPara(page, rota);
+      const largura = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(largura <= 320, rota + ' ficou com ' + largura + ' px de largura');
+    }
+
+    await page.getByRole('button', { name: 'Sobre os dados' }).click();
+    const janela = await page.locator('#dialogo').evaluate((el) => ({ conteudo: el.scrollWidth, caixa: el.clientWidth }));
+    assert.ok(janela.conteudo <= janela.caixa, '"Sobre os dados" ficou com ' + janela.conteudo + ' px de conteúdo em ' + janela.caixa + ' px');
+  });
+
+  // No modo de alto contraste do Windows o navegador troca as cores da página pelas do sistema.
+  test('no alto contraste do sistema, o que está selecionado não se confunde com o que tem foco', async () => {
+    const altoContraste = await navegador.newContext({ ...JANELA, forcedColors: 'active' });
+    try {
+      const page = await abrir('#/riscos', altoContraste);
+      const estilo = (id, propriedade) => page.locator('#' + id).evaluate((el, p) => getComputedStyle(el)[p], propriedade);
+
+      assert.equal(await estilo('filtro-COM_RISCOS', 'outlineStyle'), 'none', 'filtro ligado e sem foco não tem contorno de foco');
+      assert.notEqual(await estilo('filtro-COM_RISCOS', 'borderTopColor'), await estilo('filtro-TODAS', 'borderTopColor'), 'o filtro ligado se distingue pela borda');
+      // A barra do que está selecionado tem de existir só nele: nos outros ela fica da cor do fundo.
+      const fundoDe = (seletor) => page.locator(seletor).evaluate((el) => getComputedStyle(el).backgroundColor);
+      assert.notEqual(await estilo('item-SOL-001', 'borderLeftColor'), await fundoDe('#painel-da-fila'), 'o pedido aberto tem barra lateral');
+      assert.equal(await estilo('item-SOL-009', 'borderLeftColor'), await fundoDe('#painel-da-fila'), 'os outros pedidos da fila não têm');
+      assert.notEqual(await estilo('area-riscos', 'borderBottomColor'), await fundoDe('.topo'), 'a área atual tem barra no menu');
+      assert.equal(await estilo('area-gestao', 'borderBottomColor'), await fundoDe('.topo'), 'as outras áreas não têm');
+      // Essa barra da cor do fundo não pode avançar sobre a linha que fecha o topo.
+      const fimDe = (seletor) => page.locator(seletor).evaluate((el) => el.getBoundingClientRect().bottom);
+      assert.ok(await fimDe('#area-gestao') <= await fimDe('.topo') - 1, 'o menu não cobre a linha de baixo do topo');
+
+      await page.locator('#filtro-COM_RISCOS').focus();
+      assert.equal(await estilo('filtro-COM_RISCOS', 'outlineStyle'), 'solid', 'com foco, o contorno aparece');
+    } finally {
+      await altoContraste.close();
+    }
+  });
+});

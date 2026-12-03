@@ -1,0 +1,76 @@
+# Registro de decisões
+
+Duas decisões que definem a solução, uma alternativa técnica que ficou de fora e como a IA foi usada. O raciocínio está aqui; o passo a passo, não.
+
+## UX: mostrar de quem é a vez
+
+**O problema.** A gestão não consegue separar o que está sendo analisado do que está parado esperando informação. As quatro etapas do case já trazem essa diferença, mas uma lista com a coluna "etapa" não responde à pergunta que os três perfis fazem: quem precisa agir agora?
+
+**A decisão.** Todo pedido aberto mostra com quem ele está. Em Recebida e Em análise, com Riscos. Em Aguardando documentos, com o Comercial, pelo perfil de quem abriu. Cada tela usa isso de um jeito:
+
+- **Riscos** abre a fila no filtro "Com Riscos", por ordem de prazo. O que espera documento sai da frente do analista e continua a um clique. Para mover um pedido a Aguardando documentos o motivo é obrigatório, e o formulário diz quem vai ler o texto.
+- **Comercial** lê esse texto inteiro no cartão do pedido, como "Falta: ...", sem resumo nem código de motivo. O cartão diz a quem enviar e avisa que o pedido volta a andar quando Riscos registrar que recebeu.
+- **Gestão** tem a coluna "Com quem está" e o número de atrasos dividido: tantos com Riscos, tantos com o Comercial. Atraso que espera documento não é o mesmo problema que atraso na mesa do analista.
+
+"Com quem está" e "há quantos dias na etapa" são campos separados. Na primeira versão eram um só, e a revisão das telas mostrou que ele enganava: a SOL-001 aparecia como "Riscos, há 2 dias", mas estava com Riscos havia oito. Os dois dias eram só da última etapa.
+
+**O que pesei.** Um quadro de quatro colunas mostraria a etapa, mas não a ordem de urgência nem o responsável, e com mais de uma dúzia de pedidos por coluna vira rolagem. Uma linha de etapas numeradas (1, 2, 3, 4) sugere caminho único, e o case permite qualquer mudança, inclusive voltar. Fiquei com fila ordenada por prazo e etiqueta de etapa.
+
+Das ferramentas de fila de atendimento (Zendesk, Jira Service Management) veio a leitura de "pendente" como "esperando quem pediu". A outra metade do padrão não entrou: nelas o chamado volta sozinho para o atendente quando o solicitante responde. No case, mudar etapa é atribuição de Riscos, e todo evento da base tem um `riscos_id`. Um botão do Comercial mudando etapa seria uma regra que ninguém pediu.
+
+**O que essa decisão não resolve.** O Comercial vê o que falta, mas não tem como avisar que enviou. A volta para a análise depende de Riscos. É a primeira pergunta de descoberta do README.
+
+## Arquitetura: nada calculado é gravado
+
+**A decisão.** O navegador guarda só fatos: os pedidos e os eventos criados na aplicação. Etapa atual, atraso, dias na etapa, com quem está o pedido e indicadores são calculados a cada vez que a tela é desenhada, por uma única função (`situacaoDasSolicitacoes`, em `dominio.js`), a partir da carga, dos registros e da data de referência. A carga da planilha nunca é copiada para o armazenamento.
+
+**Por quê.** O case pede que os números da Gestão reflitam a mesma base e as alterações das outras telas. Se a etapa fosse um campo gravado no pedido, a mesma informação moraria em dois lugares (o campo e o histórico de eventos) e alguma hora eles discordariam. Calculando sempre do histórico, não há o que sincronizar. De quebra:
+
+- o controle de data só troca um argumento da função, e a simulação mostra o evento futuro passando a valer sem código extra;
+- evento cancelado e evento futuro continuam no histórico, visíveis, com a razão de não valerem;
+- "Restaurar a carga inicial" é apagar uma chave do armazenamento.
+
+**A mesma ideia nas telas.** `telas.js` recebe a situação pronta e devolve HTML. `app.js` trata o que a pessoa faz, grava e manda desenhar de novo a tela inteira. Não existe estado escondido no DOM, e é isso que deixa o código explicável em poucos minutos.
+
+**O custo.** Tudo é recalculado e redesenhado a cada ação. Com 12 pedidos isso não se mede; com milhares, a conta iria para o servidor e a tela pediria só a página que mostra. Redesenhar tudo também apaga o foco do teclado e a rolagem da fila, que precisam ser devolvidos a cada desenho: por isso todo controle tem `id`. E há uma exceção assumida: na busca da fila só a lista é refeita a cada letra, porque recriar o campo no meio da digitação embaralha o texto escrito por composição, como no teclado do celular.
+
+## Alternativa técnica descartada: React com Vite
+
+Seria a escolha natural numa aplicação que fosse crescer. Para este case pesou contra:
+
+- pede instalação e build para rodar, e o case pede que outra pessoa consiga executar seguindo as instruções;
+- o código publicado não é o código que se lê no repositório;
+- traz dezenas de dependências para um problema de três telas e uma dúzia de regras.
+
+O que se perde: componentes reutilizáveis, atualização parcial da tela e as ferramentas do ecossistema. Para compensar, as regras ficam em funções sem tela (`dominio.js`), que passariam para qualquer framework sem mudar uma linha, com os mesmos testes.
+
+Também ficou de fora ler o `.xlsx` no navegador: pediria uma biblioteca externa só para a carga inicial. Um script converte a planilha uma vez, só lendo o arquivo, que fica em `dados/`. Dois testes vigiam isso: um compara o hash da planilha, o outro refaz a conversão e compara com `js/carga.js`.
+
+A planilha em `dados/` não é, byte a byte, a que veio com o case. O arquivo original trazia nos metadados o nome de quem o criou e o endereço interno de onde foi salvo, e isso não tinha por que ir para um repositório público. A cópia publicada saiu sem autor, caminho de origem, rótulo de classificação e nome do esquema de cores. As abas, as tabelas e os estilos são os mesmos, parte por parte.
+
+## Uso de IA
+
+Usei um assistente de programação com IA do começo ao fim. Ele escreveu a maior parte do código, dos testes e dos rascunhos destes documentos. O que dei a ele foi direção: código simples de explicar, WCAG como requisito das telas, pesquisa de referências antes de fechar o desenho, pelo menos três revisões do código e uma revisão adversarial das telas.
+
+As revisões foram feitas por instâncias separadas da IA, que não viam a conversa em que o código foi escrito. Cada uma tinha um papel: regras do case, simplicidade do código, acessibilidade (WCAG 2.2) e uso das telas. Revisão de IA sobre código de IA não vale como prova. Por isso as correções de comportamento que saíram delas vieram com teste, e para 28 delas foi conferido que o teste falha quando a correção é desfeita (terceiro exemplo, abaixo).
+
+Três momentos em que a sugestão não passou direto:
+
+**1. Ajustada: a primeira versão das telas.** A IA entregou a interface com uma camada própria de ligação entre campos e estado (atributos `data-liga` e atualização parcial do DOM). Funcionava, mas não dava para explicar em uma conversa de vinte minutos. Pedi código simples de explicar e a interface foi refeita: formulário nativo do navegador, um objeto de estado e a tela redesenhada inteira a cada mudança. Como foi conferido: os testes de interface foram reescritos antes do código novo, rodaram com 24 de 29 falhando e só passaram com a reescrita.
+
+**2. Rejeitada depois de entrar: duas validações que o case não pede.** A IA pôs no cadastro duas regras por conta própria: recusar prazo anterior à abertura e exigir um tamanho mínimo na descrição. Pareciam cuidado e eram regra inventada. O case diz que o atraso "vale para pedidos da carga e pedidos novos", então um pedido novo pode nascer atrasado, e do cadastro só pede "validar campos essenciais". A revisão de regras apontou a primeira com a frase do case ao lado, e as duas saíram. Hoje o prazo que já passou é aceito e a tela avisa duas vezes: na dica do campo e na confirmação, que diz que o pedido nasceu em atraso. Como foi conferido: teste de regra, teste de interface e a evidência 15.
+
+**3. Aceita depois de conferir: as regras de etapa e atraso.** A função que decide etapa, atraso e indicadores veio da IA. Antes de aceitar, os valores esperados foram tirados direto da planilha, pedido a pedido ([tabela em evidencias.md](evidencias.md#a-carga-pedido-a-pedido)), e os testes comparam o código com esses valores, não com o que o próprio código devolve. Depois, um script quebra 16 regras de propósito, uma por vez, e confere se algum teste fica vermelho: todas são acusadas (`npm run test:quebras`). A mesma prova foi feita uma vez para a interface, com um script descartável que desfaz 28 correções. Na primeira rodada quatro passaram sem nenhum teste acusar, e três testes (rolagem da fila, busca e alto contraste) foram reescritos. No fim, as 28 foram acusadas.
+
+Onde a IA ajudou mais: volume de testes, casos de borda, medição de contraste e de navegação por teclado, e achar defeito em tela que parecia pronta. Onde foi preciso segurar: a tendência a acrescentar camadas, validações e funções que o case não pede.
+
+## O que as revisões apontaram e ficou como está
+
+Nem tudo o que foi apontado virou correção. O que ficou, e por quê:
+
+- **Duas abas gravando no mesmo instante podem perder um registro**, e as duas confirmam o mesmo código. A aplicação lê de novo antes de gravar, o que estreita a janela mas não a fecha. Fechar de verdade pede base central com controle de edição simultânea.
+- **O motivo de uma pendência não pode ser atualizado sem sair da etapa e voltar.** A revisão das telas sugeriu uma ação nova, "continua aguardando, atualizar o que falta". Não entrou: o case fala em mudança entre etapas, e a aplicação recusa mover o pedido para a etapa em que ele já está (é hipótese do README), para o histórico não ganhar evento que não muda nada.
+- **As mensagens de erro ficam na tela até o próximo envio**, em vez de sumirem campo a campo. A validação acontece no envio, de uma vez. Apagar a mensagem enquanto a pessoa corrige pediria validar campo a campo, com mais código e mais estado de tela.
+- **Depois de restaurar a carga, os códigos recomeçam.** Um pedido novo volta a ser SOL-013, e outra aba que tinha acabado de enviar a SOL-013 antiga passa a mostrar, na confirmação, os dados do pedido novo.
+- **Na simulação de data, o início da etapa pode sair errado em um caso:** quando um evento registrado na aplicação e um evento futuro da carga apontam a mesma etapa. Concluir a SOL-005 na aplicação e simular 03/12 mostra "desde 03/12", a data do EVT-014, e não 01/12. A etapa em si sai certa, e a simulação é só leitura.
+- **Em notebook de tela baixa (1366 × 650) o botão de enviar fica abaixo da primeira tela** e a Gestão mostra três linhas. Em 320 px, a lista filtrada por um indicador começa abaixo da primeira tela.

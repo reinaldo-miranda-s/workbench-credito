@@ -1,0 +1,447 @@
+'use strict';
+
+// O que acontece. Guarda o estado da tela, ouve cliques, digitação e envios,
+// grava pelo armazenamento e manda redesenhar. O ciclo é sempre o mesmo:
+//
+//   a pessoa faz algo  ->  muda o estado da tela ou grava  ->  desenhar()
+//
+// desenhar() lê tudo de novo do armazenamento e refaz a tela inteira. É por isso
+// que Comercial, Riscos e Gestão nunca mostram números diferentes.
+// A única exceção é a busca da fila: a cada letra só a lista é refeita, porque
+// recriar o campo no meio da digitação embaralha o texto no teclado do celular.
+// Regra de negócio fica em dominio.js; o HTML, em telas.js.
+
+(function () {
+  const D = Dominio;
+  const carga = D.prepararCarga(CARGA_BRUTA);
+  const DATA_DA_BASE = carga.dataReferencia;
+  const AREAS = ['comercial', 'riscos', 'gestao'];
+  const NOME_DA_AREA = { comercial: 'Comercial', riscos: 'Riscos', gestao: 'Gestão' };
+
+  let localStorageDoNavegador = null;
+  try {
+    localStorageDoNavegador = window.localStorage;
+  } catch (erro) {
+    // Alguns navegadores bloqueiam o acesso; a aplicação segue em memória e avisa.
+  }
+  const armazenamento = Armazenamento.criar(localStorageDoNavegador);
+
+  // ---------- Estado da tela ----------
+
+  const RASCUNHO_VAZIO = { empresa_id: '', tipo: '', descricao: '', prioridade: 'NORMAL', prazo_desejado: '' };
+  const MUDANCA_VAZIA = { id: null, etapa: '', motivo: '', erros: {} };
+  const preferencias = armazenamento.preferencias.ler();
+  const umDe = (valor, opcoes) => (opcoes.includes(valor) ? valor : opcoes[0]);
+
+  // Só o que é de tela mora aqui. Pedidos e eventos nunca: esses são lidos do armazenamento.
+  const tela = {
+    area: 'comercial',
+    selecionada: null,       // pedido escolhido em Riscos (vem do endereço)
+    dataSimulada: null,      // simulação de outro dia; só leitura e nunca gravada
+    perfilComercial: umDe(preferencias.comercial, carga.perfis.comercial),
+    perfilRiscos: umDe(preferencias.riscos, carga.perfis.riscos),
+    rascunho: Object.assign({}, RASCUNHO_VAZIO, preferencias.rascunho), // formulário de pedido
+    erros: {},               // erros do último envio do pedido, um por campo
+    enviada: null,           // código do pedido que acabou de ser enviado
+    filtroRiscos: 'COM_RISCOS',
+    busca: '',
+    mudanca: MUDANCA_VAZIA,  // formulário de etapa; "id" diz a qual pedido ele pertence
+    feito: null,             // confirmação da última mudança de etapa: { id, texto }
+    filtroGestao: 'TODAS',
+    dialogo: null,           // janela aberta: { tipo, id, erro, dia, confirmar, feito, voltarPara }
+  };
+
+  // Tudo o que as telas mostram sai daqui, de uma leitura só.
+  function fotografia() {
+    const referencia = tela.dataSimulada || DATA_DA_BASE;
+    const registros = armazenamento.ler();
+    const lista = D.situacaoDasSolicitacoes(carga, registros, referencia);
+    return {
+      carga,
+      registros,
+      lista,
+      indicadores: D.calcularIndicadores(lista),
+      dataDaBase: DATA_DA_BASE,
+      referencia,
+      simulando: tela.dataSimulada !== null,
+    };
+  }
+
+  function salvarPreferencias() {
+    armazenamento.preferencias.gravar({
+      comercial: tela.perfilComercial,
+      riscos: tela.perfilRiscos,
+      rascunho: tela.rascunho,
+    });
+  }
+
+  // ---------- Desenho ----------
+
+  const elTela = document.getElementById('tela');
+  const elDialogo = document.getElementById('dialogo');
+  const elRelogio = document.getElementById('relogio');
+  let avisoNaTela = null;
+
+  // A fila de Riscos tem rolagem própria em tela larga.
+  const rolagemDaFila = () => {
+    const painel = document.getElementById('painel-da-fila');
+    return painel ? painel.scrollTop : 0;
+  };
+
+  function desenhar() {
+    const foto = fotografia();
+
+    // A tela é refeita inteira, então o que tinha o foco deixa de existir. Todo controle
+    // tem id; é por ele que o foco (e o cursor, em campo de texto) volta ao lugar. A
+    // posição da rolagem da fila é guardada e devolvida do mesmo jeito.
+    const comFoco = document.activeElement || document.body;
+    const foco = { id: comFoco.id, inicio: comFoco.selectionStart, fim: comFoco.selectionEnd };
+    const rolagem = rolagemDaFila();
+
+    for (const area of AREAS) {
+      const link = document.getElementById('area-' + area);
+      if (area === tela.area) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    elRelogio.innerHTML = Telas.relogio(foto);
+    elRelogio.classList.toggle('relogio--simulando', foto.simulando);
+    document.getElementById('faixa-de-simulacao').innerHTML = Telas.faixaDeSimulacao(foto);
+
+    // O alerta de gravação só é trocado quando muda: inserir de novo faria o leitor de tela repetir.
+    const aviso = armazenamento.aviso();
+    if (aviso !== avisoNaTela) {
+      document.getElementById('aviso-de-armazenamento').innerHTML = Telas.avisoDeArmazenamento(aviso);
+      avisoNaTela = aviso;
+    }
+
+    elTela.innerHTML = Telas[tela.area](foto, tela);
+    if (tela.dialogo) elDialogo.innerHTML = Telas.dialogos[tela.dialogo.tipo](foto, tela);
+    document.title = NOME_DA_AREA[tela.area] + ' · Workbench de Crédito Atacado';
+
+    const painel = document.getElementById('painel-da-fila');
+    if (painel) painel.scrollTop = rolagem;
+    focar(foco.id);
+    const el = foco.id && document.getElementById(foco.id);
+    if (el && typeof foco.inicio === 'number') el.setSelectionRange(foco.inicio, foco.fim);
+  }
+
+  function focar(id) {
+    const el = id && document.getElementById(id);
+    if (el) el.focus();
+  }
+
+  // Região de status da página (#anuncio): o leitor de tela fala o texto sem o foco sair de onde está.
+  function anunciar(texto) {
+    document.getElementById('anuncio').textContent = texto;
+  }
+
+  // Repete na região de status um texto que acabou de mudar na tela.
+  function anunciarTextoDe(id) {
+    anunciar(document.getElementById(id).textContent.replace(/\s+/g, ' ').trim());
+  }
+
+  // Depois de filtrar ou buscar, diz quantos pedidos sobraram (a mesma frase que aparece acima da lista).
+  const anunciarRecorte = () => anunciarTextoDe('recorte');
+
+  // ---------- Diálogos ----------
+
+  function abrirDialogo(tipo, id) {
+    tela.dialogo = { tipo, id: id || null, erro: '', dia: '', confirmar: false, feito: '', voltarPara: document.activeElement.id };
+    desenhar();
+    elDialogo.showModal();
+    // Na data, o foco já cai no campo; nos outros, no título, para a leitura começar do topo.
+    focar(tipo === 'data' ? 'data-simulada' : 'titulo-dialogo');
+  }
+
+  // Fechar devolve o foco para quem abriu.
+  function fecharDialogo() {
+    if (!tela.dialogo) return;
+    const voltarPara = tela.dialogo.voltarPara;
+    tela.dialogo = null;
+    elDialogo.close();
+    focar(voltarPara);
+  }
+
+  // Esc fecha pelo mesmo caminho do botão Fechar.
+  elDialogo.addEventListener('cancel', (evento) => {
+    evento.preventDefault();
+    fecharDialogo();
+  });
+
+  // Clique no fundo escurecido também fecha, mas só se começou e terminou no fundo:
+  // arrastar de dentro para fora, selecionando um texto, não pode fechar a janela.
+  // O navegador entrega ao próprio <dialog> os eventos que acontecem no fundo.
+  let cliqueComecouNoFundo = false;
+  elDialogo.addEventListener('pointerdown', (evento) => {
+    cliqueComecouNoFundo = evento.target === elDialogo;
+  });
+  elDialogo.addEventListener('click', (evento) => {
+    if (evento.target === elDialogo && cliqueComecouNoFundo) fecharDialogo();
+  });
+
+  // ---------- Envios (formulários) ----------
+
+  // Lê os campos do formulário pelo atributo name. Rádio sem marcação fica com o valor padrão.
+  function lerFormulario(form, padrao) {
+    return Object.assign({}, padrao, Object.fromEntries(new FormData(form)));
+  }
+
+  // O formulário de etapa sabe de qual pedido é (data-id). É isso que garante
+  // que a mudança vale para o pedido que está na tela, e não para outro.
+  function lerMudanca(form) {
+    const campos = lerFormulario(form, { etapa: '', motivo: '' });
+    return { id: form.dataset.id, etapa: campos.etapa, motivo: campos.motivo, erros: {} };
+  }
+
+  function enviarPedido(form) {
+    const campos = Object.assign(lerFormulario(form, RASCUNHO_VAZIO), { comercial_id: tela.perfilComercial });
+    // Lê de novo antes de gravar: outra aba pode ter criado um pedido nesse meio-tempo.
+    const registros = armazenamento.ler();
+    const resultado = D.abrirSolicitacao(campos, { carga, registros, dataReferencia: DATA_DA_BASE });
+
+    // Recusado: as mensagens ficam na tela até o próximo envio e o foco vai para o resumo delas.
+    if (resultado.erros) {
+      tela.erros = resultado.erros;
+      desenhar();
+      focar('resumo-de-erros');
+      return;
+    }
+
+    registros.solicitacoes.push(resultado.solicitacao);
+    armazenamento.gravar(registros);
+
+    tela.enviada = resultado.solicitacao.solicitacao_id;
+    tela.rascunho = Object.assign({}, RASCUNHO_VAZIO);
+    tela.erros = {};
+    salvarPreferencias();
+    desenhar();
+    focar('titulo-pedido');
+  }
+
+  function registrarMudanca(form) {
+    const mudanca = lerMudanca(form);
+    const registros = armazenamento.ler();
+    const resultado = D.registrarEtapa(
+      { solicitacao_id: mudanca.id, etapa: mudanca.etapa, motivo: mudanca.motivo, riscos_id: tela.perfilRiscos },
+      { carga, registros, dataReferencia: DATA_DA_BASE },
+    );
+
+    // Aqui só um campo pode faltar, então o foco vai direto para ele.
+    if (resultado.erros) {
+      mudanca.erros = resultado.erros;
+      tela.mudanca = mudanca;
+      desenhar();
+      const comErro = document.querySelector('#form-mudanca .campo--erro :is(input, textarea)');
+      if (comErro) comErro.focus();
+      return;
+    }
+
+    registros.eventos.push(resultado.evento);
+    armazenamento.gravar(registros);
+
+    // Mantém este pedido na tela mesmo que ele saia do filtro (ao concluir, por exemplo).
+    // replaceState troca o endereço sem disparar hashchange, que apagaria a confirmação.
+    tela.selecionada = mudanca.id;
+    history.replaceState(null, '', '#/riscos/' + encodeURIComponent(mudanca.id));
+    tela.mudanca = MUDANCA_VAZIA;
+    tela.feito = {
+      id: mudanca.id,
+      texto: mudanca.id + ' passou para ' + D.rotulo(resultado.evento.etapa) + '. Registrado como ' + resultado.evento.evento_id + '.',
+    };
+    desenhar();
+    focar('feito');
+  }
+
+  function simularData(form) {
+    const dia = form.elements.dia.value;
+    if (!dia || dia < DATA_DA_BASE) {
+      tela.dialogo.erro = 'Escolha um dia a partir de ' + D.formatarData(DATA_DA_BASE) + '. A simulação só anda para frente.';
+      tela.dialogo.dia = dia; // o campo continua com o que a pessoa digitou
+      desenhar();
+      focar('data-simulada');
+      return;
+    }
+    tela.dataSimulada = dia === DATA_DA_BASE ? null : dia;
+    fecharDialogo();
+    desenhar();
+    anunciar(tela.dataSimulada
+      ? 'Simulando o dia ' + D.formatarData(dia) + '. Só leitura.'
+      : 'De volta à data da base, ' + D.formatarData(DATA_DA_BASE) + '.');
+  }
+
+  document.addEventListener('submit', (evento) => {
+    evento.preventDefault();
+    const form = evento.target;
+    if (form.id === 'form-pedido') enviarPedido(form);
+    else if (form.id === 'form-mudanca') registrarMudanca(form);
+    else if (form.id === 'form-data') simularData(form);
+  });
+
+  // ---------- Cliques (botões e links com data-acao) ----------
+
+  // Filtro da lista, em Riscos e na Gestão. Clicar de novo no que já está ligado volta para o padrão.
+  function filtrarPor(campoDoEstado, padrao, el) {
+    const clicado = el.dataset.filtro;
+    tela[campoDoEstado] = tela[campoDoEstado] === clicado ? padrao : clicado;
+    desenhar();
+    anunciarRecorte();
+    // "Limpar filtro" e "Buscar em todas" somem depois do clique: o foco vai para o filtro que ficou ligado.
+    if (!document.getElementById(el.id)) focar('filtro-' + tela[campoDoEstado]);
+  }
+
+  const acoes = {
+    // O endereço da página guarda a tela atual; por isso este link não pode trocar o endereço.
+    'pular-para-conteudo': (el, evento) => {
+      evento.preventDefault();
+      focar('tela');
+    },
+
+    'abrir-data': () => abrirDialogo('data'),
+    'abrir-dados': () => abrirDialogo('dados'),
+    'ver': (el) => abrirDialogo('consulta', el.dataset.id),
+    'fechar-dialogo': fecharDialogo,
+
+    'voltar-data': () => {
+      tela.dataSimulada = null;
+      fecharDialogo();
+      desenhar();
+      anunciar('De volta à data da base, ' + D.formatarData(DATA_DA_BASE) + '.');
+      focar('relogio');
+    },
+
+    'novo-pedido': () => {
+      tela.enviada = null;
+      desenhar();
+      focar('pedido-empresa');
+    },
+
+    // Link do resumo de erros: leva ao campo que precisa de correção.
+    'ir-para-campo': (el) => focar(el.dataset.campo),
+
+    'filtrar-riscos': (el) => filtrarPor('filtroRiscos', 'COM_RISCOS', el),
+    'filtrar-gestao': (el) => filtrarPor('filtroGestao', 'TODAS', el),
+
+    'limpar-busca': () => {
+      tela.busca = '';
+      desenhar();
+      anunciarRecorte();
+      focar('busca');
+    },
+
+    // Atalho de digitação: acrescenta o texto ao que já estiver escrito e deixa o cursor no fim.
+    'motivo-frequente': (el) => {
+      const mudanca = lerMudanca(el.form);
+      const escrito = mudanca.motivo.trim();
+      mudanca.motivo = escrito ? escrito + '; ' + el.dataset.texto : el.dataset.texto;
+      tela.mudanca = mudanca;
+      desenhar();
+      const campo = document.getElementById('mudanca-motivo');
+      campo.focus();
+      campo.setSelectionRange(campo.value.length, campo.value.length);
+    },
+
+    'restaurar': () => {
+      tela.dialogo.confirmar = true;
+      desenhar();
+      focar('restaurar-nao');
+    },
+    'restaurar-nao': () => {
+      tela.dialogo.confirmar = false;
+      desenhar();
+      focar('restaurar');
+    },
+    // A janela continua aberta para mostrar o resultado, e o foco vai para a mensagem.
+    'restaurar-sim': () => {
+      armazenamento.limpar();
+      tela.enviada = null;
+      tela.feito = null;
+      tela.mudanca = MUDANCA_VAZIA;
+      // O pedido que estava aberto em Riscos pode ter sido apagado: o endereço volta para a fila.
+      tela.selecionada = null;
+      if (tela.area === 'riscos') history.replaceState(null, '', '#/riscos');
+      tela.dialogo.confirmar = false;
+      tela.dialogo.feito = 'Carga inicial restaurada.';
+      desenhar();
+      focar('feito-dialogo');
+    },
+  };
+
+  document.addEventListener('click', (evento) => {
+    const el = evento.target.closest('[data-acao]');
+    if (el) acoes[el.dataset.acao](el, evento);
+  });
+
+  // ---------- Digitação e escolhas ----------
+
+  document.addEventListener('input', (evento) => {
+    const campo = evento.target;
+    const idDoFormulario = campo.form ? campo.form.id : '';
+
+    if (idDoFormulario === 'form-pedido') {
+      tela.rascunho = lerFormulario(campo.form, RASCUNHO_VAZIO);
+      salvarPreferencias(); // o rascunho sobrevive a um F5: ninguém preenche duas vezes
+      // Trocar a empresa muda o aviso de pedidos em aberto, e o leitor de tela também é avisado.
+      if (campo.name === 'empresa_id') {
+        desenhar();
+        anunciarTextoDe('dica-empresa');
+      }
+    } else if (idDoFormulario === 'form-mudanca') {
+      tela.mudanca = lerMudanca(campo.form);
+      tela.feito = null;
+      // Trocar a etapa muda o formulário: o motivo passa a ser obrigatório ou opcional.
+      if (campo.name === 'etapa') desenhar();
+    } else if (campo.id === 'busca') {
+      // A exceção ao ciclo: só a lista é refeita, e o campo fica como está.
+      tela.busca = campo.value;
+      document.getElementById('resultado-da-fila').innerHTML = Telas.resultadoDaFila(fotografia(), tela);
+      anunciarRecorte();
+    } else if (campo.id === 'perfil-comercial') {
+      tela.perfilComercial = campo.value;
+      tela.enviada = null;
+      salvarPreferencias();
+      desenhar();
+    } else if (campo.id === 'perfil-riscos') {
+      tela.perfilRiscos = campo.value;
+      salvarPreferencias();
+      desenhar();
+    }
+  });
+
+  // ---------- Navegação ----------
+
+  // O endereço guarda a tela e, em Riscos, o pedido aberto: #/riscos/SOL-007.
+  function lerEndereco() {
+    const [area, codigo] = location.hash.replace(/^#\/?/, '').split('/');
+    tela.area = AREAS.includes(area) ? area : 'comercial';
+    tela.selecionada = null;
+    if (tela.area === 'riscos' && codigo) {
+      try {
+        tela.selecionada = D.normalizarId(decodeURIComponent(codigo));
+      } catch (erro) {
+        // Endereço digitado com caracteres inválidos: abre a fila sem pedido escolhido.
+      }
+    }
+  }
+
+  window.addEventListener('hashchange', () => {
+    const areaAnterior = tela.area;
+    lerEndereco();
+    tela.feito = null;
+    fecharDialogo();
+    desenhar();
+
+    // Navegar leva o foco para o título do que abriu. Dentro de Riscos é o título do
+    // pedido, inclusive quando a pessoa volta para a fila pelo botão Voltar do navegador.
+    const abriuPedido = tela.area === 'riscos' && (tela.selecionada || areaAnterior === 'riscos');
+    if (tela.area !== areaAnterior) window.scrollTo(0, 0);
+    focar(abriuPedido ? 'titulo-detalhe' : 'titulo-da-tela');
+  });
+
+  // Outra aba ou janela gravou alguma coisa: esta aqui se atualiza sozinha.
+  window.addEventListener('storage', (evento) => {
+    if (evento.key === null || evento.key === Armazenamento.CHAVE) desenhar();
+  });
+
+  lerEndereco();
+  desenhar();
+})();

@@ -1,0 +1,16 @@
+{
+  "name": "workbench-credito",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Case Workbench de Crédito Atacado. A aplicação não tem dependências; o que está aqui serve só para testar.",
+  "scripts": {
+    "test": "node --test testes/dominio.test.js testes/armazenamento.test.js testes/carga.test.js",
+    "test:interface": "node --test testes/interface.test.js",
+    "test:quebras": "node testes/quebrar-regras.js",
+    "test:tudo": "node --test testes/dominio.test.js testes/armazenamento.test.js testes/carga.test.js testes/interface.test.js"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1",
+    "playwright-core": "^1.65.2"
+  }
+}
