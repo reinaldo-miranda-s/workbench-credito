@@ -2,11 +2,11 @@
 
 Case do Risk Transformation Office. A aplicação liga três momentos de um pedido de crédito: o Comercial abre, Riscos acompanha e a Gestão enxerga. Os dados são fictícios, não há servidor nem login.
 
-**Aplicação:** _[link do GitHub Pages]_ · [Evidências de teste](docs/evidencias.md) · [Decisões e uso de IA](docs/decisoes.md) · [Acessibilidade](docs/acessibilidade.md) · [Referências e revisão das telas](docs/benchmark.md)
+**Aplicação:** [reinaldo-miranda-s.github.io/workbench-credito](https://reinaldo-miranda-s.github.io/workbench-credito/) · [Evidências de teste](docs/evidencias.md) · [Decisões e uso de IA](docs/decisoes.md) · [Acessibilidade](docs/acessibilidade.md) · [Referências e revisão das telas](docs/benchmark.md)
 
 ## Como executar
 
-Abra o `index.html` no navegador: não há instalação nem build. Os testes rodam com o Node (testado no 24):
+Use o link acima ou abra o `index.html` no navegador: não há instalação nem build. Os testes rodam com o Node (testado no 24):
 
 ```
 npm test                  regras do case, sem instalar nada
