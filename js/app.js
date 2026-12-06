@@ -49,6 +49,7 @@
     feito: null,             // confirmação da última mudança de etapa: { id, texto }
     filtroGestao: 'TODAS',
     dialogo: null,           // janela aberta: { tipo, id, erro, dia, confirmar, feito, voltarPara }
+    tema: ['claro', 'escuro'].includes(preferencias.tema) ? preferencias.tema : null, // null: segue o sistema
   };
 
   // Tudo o que as telas mostram sai daqui, de uma leitura só.
@@ -72,8 +73,23 @@
       comercial: tela.perfilComercial,
       riscos: tela.perfilRiscos,
       rascunho: tela.rascunho,
+      tema: tela.tema,
     });
   }
+
+  // ---------- Tema ----------
+
+  // As cores dos dois temas estão no CSS. Aqui só se decide qual vale: sem escolha da pessoa,
+  // vale o do sistema; com escolha, o atributo data-tema prende a página nela.
+  const sistemaEscuro = window.matchMedia('(prefers-color-scheme: dark)');
+  const temaEfetivo = () => tela.tema || (sistemaEscuro.matches ? 'escuro' : 'claro');
+
+  function aplicarTema() {
+    if (tela.tema) document.documentElement.dataset.tema = tela.tema;
+    else delete document.documentElement.dataset.tema;
+    document.getElementById('trocar-tema').setAttribute('aria-pressed', String(temaEfetivo() === 'escuro'));
+  }
+  sistemaEscuro.addEventListener('change', aplicarTema);
 
   // ---------- Desenho ----------
 
@@ -296,6 +312,13 @@
       focar('tela');
     },
 
+    'trocar-tema': () => {
+      tela.tema = temaEfetivo() === 'escuro' ? 'claro' : 'escuro';
+      aplicarTema();
+      salvarPreferencias();
+      anunciar(tela.tema === 'escuro' ? 'Tema escuro ligado.' : 'Tema claro ligado.');
+    },
+
     'abrir-data': () => abrirDialogo('data'),
     'abrir-dados': () => abrirDialogo('dados'),
     'ver': (el) => abrirDialogo('consulta', el.dataset.id),
@@ -442,6 +465,7 @@
     if (evento.key === null || evento.key === Armazenamento.CHAVE) desenhar();
   });
 
+  aplicarTema();
   lerEndereco();
   desenhar();
 })();

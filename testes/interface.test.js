@@ -714,6 +714,53 @@ describe('Persistência', () => {
 
 // ---------- Acessibilidade (WCAG 2.2, níveis A e AA) ----------
 
+describe('Tema', () => {
+  const temaDaPagina = (page) => page.evaluate(() => document.documentElement.dataset.tema || null);
+  const botaoLigado = (page) => page.locator('#trocar-tema').getAttribute('aria-pressed');
+
+  async function emContexto(esquema, fazer) {
+    const outro = await navegador.newContext({ ...JANELA, colorScheme: esquema });
+    try {
+      await fazer(await abrir('#/comercial', outro));
+    } finally {
+      await outro.close();
+    }
+  }
+
+  test('o tema começa como o do sistema', async () => {
+    await emContexto('dark', async (page) => {
+      assert.equal(await botaoLigado(page), 'true', 'sistema escuro: o botão "Tema escuro" aparece ligado');
+      assert.equal(await temaDaPagina(page), null, 'sem escolha, a página segue o sistema');
+    });
+    await emContexto('light', async (page) => {
+      assert.equal(await botaoLigado(page), 'false');
+      assert.equal(await temaDaPagina(page), null);
+    });
+  });
+
+  test('o botão troca o tema e a escolha sobrevive a recarregar', async () => {
+    await emContexto('light', async (page) => {
+      await page.getByRole('button', { name: 'Tema escuro' }).click();
+      assert.equal(await temaDaPagina(page), 'escuro');
+      assert.equal(await botaoLigado(page), 'true');
+
+      await page.reload();
+      assert.equal(await temaDaPagina(page), 'escuro', 'a escolha vale mais que o tema do sistema');
+
+      await page.getByRole('button', { name: 'Tema escuro' }).click();
+      assert.equal(await temaDaPagina(page), 'claro');
+      assert.equal(await botaoLigado(page), 'false');
+    });
+  });
+
+  test('preferência de tema com valor estranho é ignorada', async () => {
+    const page = await abrir();
+    await page.evaluate(() => localStorage.setItem('workbench-credito:preferencias', '{"tema":"azul"}'));
+    await page.reload();
+    assert.equal(await temaDaPagina(page), null);
+  });
+});
+
 describe('Acessibilidade', () => {
   // O que a WCAG 1.4.12 pede que a pessoa possa aplicar sem perder conteúdo.
   const ESPACAMENTO_DE_TEXTO = '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }';
