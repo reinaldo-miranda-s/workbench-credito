@@ -5,10 +5,10 @@ Os testes são automatizados e foram executados de verdade. São três conjuntos
 | Conjunto | O que faz | Comando | Última execução |
 |---|---|---|---|
 | Regras | Testa as regras do case sem navegador, contra a carga da planilha | `npm test` | 81 de 81 |
-| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 53 de 53 |
+| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 61 de 61 |
 | Quebras | Quebra uma regra por vez numa cópia do código e confere se algum teste acusa | `npm run test:quebras` | 16 de 16 acusadas |
 
-A saída completa da última execução (03/12/2026) está em [evidencias/testes-automatizados.txt](evidencias/testes-automatizados.txt). As capturas de tela da pasta `evidencias/` são tiradas pelos próprios testes de interface, no momento em que a verificação passa. Nenhuma foi montada à mão.
+A saída completa da última execução (06/12/2026) está em [evidencias/testes-automatizados.txt](evidencias/testes-automatizados.txt). As capturas de tela da pasta `evidencias/` são tiradas pelos próprios testes de interface, no momento em que a verificação passa. Nenhuma foi montada à mão.
 
 ## A carga, pedido a pedido
 
@@ -77,7 +77,8 @@ Os doze primeiros são os seis grupos que o case pede. Os outros cobrem regras d
 | 22 | **Fila de Riscos:** abrir a tela | Mostra o que está com Riscos, do prazo mais curto para o mais longo | SOL-001, 009, 002, 010, 005 e 006. A busca acha por código ou empresa, sem acento e sem diferenciar maiúsculas | teste "a fila abre com o que está com Riscos…" |
 | 23 | **Teclado:** abrir pedido, registrar pendência e conferir na Gestão sem usar o mouse | A jornada inteira funciona, com o foco sempre visível | SOL-013 criada, pendência registrada, Gestão em 10, 4 e 4. Contorno de foco de 2 px | [13](evidencias/13-foco-visivel-no-teclado.png) |
 | 24 | **Tela estreita:** 320 px de largura, o equivalente a 400% de zoom | A página não rola para os lados | Nenhuma das três telas passou de 320 px, nem com o espaçamento de texto do critério 1.4.12 | [14](evidencias/14-gestao-em-320px.png) |
-| 25 | **Acessibilidade:** axe-core em 15 estados (telas, erros, avisos, confirmação, as três janelas, simulação) | Nenhuma violação das regras WCAG 2.2 A e AA | Nenhuma violação | teste "axe-core não encontra violação…" |
+| 25 | **Acessibilidade:** axe-core em 15 estados (telas, erros, avisos, confirmação, as três janelas, simulação), uma vez em cada tema | Nenhuma violação das regras WCAG 2.2 A e AA | Nenhuma violação, no claro e no escuro | testes "axe-core não encontra violação… (tema claro)" e "(tema escuro)" |
+| 26 | **Tema:** abrir num sistema em modo escuro, trocar pelo botão e recarregar | Abre no tema do sistema; a escolha vale mais que o sistema e sobrevive a recarregar | Abriu escuro, com "Tema escuro" ligado. Trocado para escuro num sistema claro, continuou escuro depois de recarregar. Uma preferência gravada com valor estranho foi ignorada. No escuro, a Gestão mostra os mesmos 9, 3 e 4 | [16](evidencias/16-gestao-tema-escuro.png), [17](evidencias/17-cadastro-tema-escuro.png) |
 
 ## Os testes acusam quando a regra quebra?
 

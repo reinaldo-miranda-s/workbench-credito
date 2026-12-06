@@ -30,9 +30,9 @@
   --campo: light-dark(#ececf0, #2c2c2e);       /* fundo de campo, botão secundário e segmento */
   --realce: light-dark(#f5f5f7, #2c2c2e);      /* linha com o mouse em cima */
   --tinta: light-dark(#1d1d1f, #f5f5f7);       /* texto */
-  --tinta-2: light-dark(#636366, #a1a1a6);     /* texto de apoio: 4,9:1 no campo claro, 5,6:1 no campo escuro */
+  --tinta-2: light-dark(#636366, #a1a1a6);     /* texto de apoio: 5,1:1 no campo claro, 5,4:1 no campo escuro */
   --linha: light-dark(#e5e5ea, #2c2c2e);       /* divisórias, só decoração */
-  --acao: #0071e3;                             /* botão principal, com texto branco: 4,6:1 */
+  --acao: #0071e3;                             /* botão principal, com texto branco: 4,7:1 */
   --acao-claro: light-dark(#e8f1fd, #0a2a4d);  /* fundo do que está selecionado */
   --link: light-dark(#0066cc, #2997ff);        /* texto de ação e marca de seleção */
   --foco: light-dark(#0071e3, #2997ff);        /* contorno de foco */
@@ -57,6 +57,18 @@
   --miudo: 0.78rem;            /* 12,5 px: o menor texto da tela */
   --fonte: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+}
+/* Navegador antigo, sem light-dark() (Chrome e Edge antes da versão 123, Safari antes da 17.5):
+   sem este bloco toda cor ficaria inválida. Fica o tema claro, e o botão de tema não muda nada. */
+@supports not (color: light-dark(#000, #fff)) {
+  :root {
+    --fundo: #f5f5f7; --superficie: #ffffff; --topo: #fbfbfd; --campo: #ececf0; --realce: #f5f5f7;
+    --tinta: #1d1d1f; --tinta-2: #636366; --linha: #e5e5ea; --acao-claro: #e8f1fd; --link: #0066cc; --foco: #0071e3;
+    --sombra: 0 2px 12px rgb(0 0 0 / 0.07);
+    --recebida: #6e6e73; --recebida-fundo: #efeff2; --analise: #0058b0; --analise-fundo: #e6f0fd;
+    --documentos: #8a4b00; --documentos-fundo: #fdf0dc; --concluida: #1b7a48; --concluida-fundo: #e5f5eb;
+    --atraso: #c9271c; --atraso-fundo: #fdecea; --sobre-atraso: #ffffff;
+  }
 }
 :root[data-tema="claro"] { color-scheme: light; }
 :root[data-tema="escuro"] { color-scheme: dark; }
@@ -138,7 +150,7 @@ main:focus { outline: none; }
 
 /* Botão de tema: o nome é fixo ("Tema escuro") e aria-pressed diz se está ligado. */
 .botao--tema { font-size: var(--pequeno); padding: 5px 12px; }
-.botao--tema::before { content: "◐"; margin-right: 6px; }
+.botao--tema::before { content: "◐" / ""; margin-right: 6px; } /* "/ \"\"": o ícone não entra no nome do botão */
 .botao--tema[aria-pressed="true"] { background: var(--tinta); color: var(--fundo); }
 
 /* ---------- Avisos de topo ---------- */
@@ -220,6 +232,11 @@ textarea { resize: vertical; display: block; }
 .opcao input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .opcao:hover { color: var(--tinta); }
 .opcao:has(input:checked) { background: var(--superficie); color: var(--tinta); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); }
+/* O marcado ganha um "visto", como o filtro ligado: o fundo claro sozinho tem pouco contraste. */
+.opcao:has(input:checked)::before {
+  content: ""; display: inline-block; width: 5px; height: 9px; margin: 0 8px 1px 0;
+  border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
 .opcao:has(input:focus-visible) { outline: 2px solid var(--foco); outline-offset: 2px; }
 .opcao input:focus-visible { outline: none; }
 

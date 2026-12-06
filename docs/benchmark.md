@@ -34,11 +34,20 @@ Antes de fechar as telas, comparei cada peça com o que sistemas de design públ
 | Peça | Referência | Recomendação | O que fiz |
 |---|---|---|---|
 | Indicadores | NN/g [painéis](https://www.nngroup.com/articles/dashboards-preattentive/) | Número grande quando a pergunta é "quantos"; gráfico só quando há forma para ler. | Três números, sem gráfico. Cada número filtra a lista que ele conta. |
-| Etiqueta de etapa | Carbon [indicador de status](https://carbondesignsystem.com/patterns/status-indicator-pattern/); GOV.UK [etiqueta](https://design-system.service.gov.uk/components/tag/); Atlassian [lozenge](https://atlassian.design/components/lozenge/usage) | Nunca só cor: texto mais forma ou ícone. Etiqueta não é botão. | Cada etapa tem nome, cor e uma marca de formato próprio. Etiqueta é retangular; filtro é arredondado e tem contorno. |
+| Etiqueta de etapa | Carbon [indicador de status](https://carbondesignsystem.com/patterns/status-indicator-pattern/); GOV.UK [etiqueta](https://design-system.service.gov.uk/components/tag/); Atlassian [lozenge](https://atlassian.design/components/lozenge/usage) | Nunca só cor: texto mais forma ou ícone. Etiqueta não é botão. | Cada etapa tem nome, cor e uma marca de formato próprio. Etiqueta é pílula pequena, sem relevo; filtro é pílula preenchida que, ligado, inverte as cores e ganha um visto. |
 | Filtros | Carbon [filtros](https://carbondesignsystem.com/patterns/filtering/); W3C APG [botão](https://www.w3.org/WAI/ARIA/apg/patterns/button/) e [grupo de rádio](https://www.w3.org/WAI/ARIA/apg/patterns/radio/) | Sempre dar como limpar. Escolha única pede grupo de rádio. | Adotei o "Limpar filtro". Não usei rádio: na Gestão o mesmo filtro é ligado por dois grupos (indicadores e etapas), e um deles ficaria sem nada marcado. Usei botões de liga e desliga: clicar de novo no que está ligado volta para o padrão. |
 | Tabela | NN/g [tabelas de dados](https://www.nngroup.com/articles/data-tables/); W3C APG [tabela](https://www.w3.org/WAI/ARIA/apg/patterns/table/) | Primeira coluna identifica o registro. Ordenação por coluna. | O código do pedido abre a linha. Não fiz ordenação por coluna: a ordem é uma só, a da fila (prazo mais próximo primeiro). |
 | Aviso de simulação | GOV.UK [faixa de notificação](https://design-system.service.gov.uk/components/notification-banner/) | Faixa no topo pode passar despercebida. | O "só leitura" aparece também no lugar do formulário bloqueado. |
 | Janela modal | W3C APG [diálogo modal](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) | Foco entra na janela, fica preso nela e volta para quem abriu. Esc fecha. | Adotei, com o elemento `<dialog>` do navegador. |
+
+## Linha visual
+
+| Peça | Referência | Recomendação | O que fiz |
+|---|---|---|---|
+| Linguagem geral | [Loja da Apple no Brasil](https://www.apple.com/br/store) | Fundo cinza bem claro, cartões brancos de canto arredondado, botões em pílula, um único azul para ação, títulos grandes. | Adotei a linguagem, não a marca. A fonte da Apple só pode ser usada nos aparelhos dela; usei a Geist, de licença livre e guardada no projeto. |
+| Tema escuro | A mesma loja, nas páginas de produtos Pro | Fundo preto, cartões grafite, cor só onde há informação. | Virou o segundo tema. Abre conforme o sistema e troca no topo. |
+| Contraste | WCAG 2.2, critério 1.4.3 | Texto com pelo menos 4,5:1. | Não copiei dois tons da loja: o cinza de texto de apoio (#86868b) e o azul mais claro do botão com o mouse em cima não passam. Usei um cinza mais escuro e escureci o botão no hover em vez de clarear. |
+| Campos | Formulários da mesma loja | Campo preenchido de cinza, sem contorno. | Adotei, com ressalva registrada em [acessibilidade](acessibilidade.md#limites): o campo se identifica pelo rótulo, não pela borda. Com erro, ganha contorno vermelho. |
 
 ## Revisão adversarial das telas
 

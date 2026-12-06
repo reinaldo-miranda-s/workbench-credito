@@ -747,10 +747,29 @@ describe('Tema', () => {
       await page.reload();
       assert.equal(await temaDaPagina(page), 'escuro', 'a escolha vale mais que o tema do sistema');
 
+      // Voltar ao tema do sistema apaga a escolha: a página volta a seguir o sistema.
       await page.getByRole('button', { name: 'Tema escuro' }).click();
-      assert.equal(await temaDaPagina(page), 'claro');
+      assert.equal(await temaDaPagina(page), null);
       assert.equal(await botaoLigado(page), 'false');
     });
+  });
+
+  test('a escolha de tema vale para as outras abas e não é desfeita por elas', async () => {
+    const abaA = await abrir();
+    const abaB = await abrir();
+    await abaA.getByRole('button', { name: 'Tema escuro' }).click();
+    await abaB.waitForFunction(() => document.documentElement.dataset.tema === 'escuro');
+
+    // A outra aba grava as preferências dela (o rascunho) sem apagar o tema escolhido aqui.
+    await abaB.getByLabel('Descrição do crédito').fill('abc');
+    await abaA.reload();
+    assert.equal(await temaDaPagina(abaA), 'escuro');
+  });
+
+  test('o nome do botão de tema não inclui o desenho do ícone', async () => {
+    const page = await abrir();
+    const arvore = await page.locator('#trocar-tema').ariaSnapshot();
+    assert.match(arvore, /button "Tema escuro"/);
   });
 
   test('preferência de tema com valor estranho é ignorada', async () => {

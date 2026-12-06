@@ -68,13 +68,13 @@
     };
   }
 
-  function salvarPreferencias() {
-    armazenamento.preferencias.gravar({
+  // Lê o que está gravado antes de gravar: assim uma aba não apaga o tema que outra escolheu.
+  function salvarPreferencias(mudancas = {}) {
+    armazenamento.preferencias.gravar(Object.assign({}, armazenamento.preferencias.ler(), {
       comercial: tela.perfilComercial,
       riscos: tela.perfilRiscos,
       rascunho: tela.rascunho,
-      tema: tela.tema,
-    });
+    }, mudancas));
   }
 
   // ---------- Tema ----------
@@ -312,11 +312,14 @@
       focar('tela');
     },
 
+    // Escolher o mesmo tema do sistema apaga a escolha: a página volta a seguir o sistema.
     'trocar-tema': () => {
-      tela.tema = temaEfetivo() === 'escuro' ? 'claro' : 'escuro';
+      const novo = temaEfetivo() === 'escuro' ? 'claro' : 'escuro';
+      const doSistema = sistemaEscuro.matches ? 'escuro' : 'claro';
+      tela.tema = novo === doSistema ? null : novo;
       aplicarTema();
-      salvarPreferencias();
-      anunciar(tela.tema === 'escuro' ? 'Tema escuro ligado.' : 'Tema claro ligado.');
+      salvarPreferencias({ tema: tela.tema });
+      anunciar(novo === 'escuro' ? 'Tema escuro ligado.' : 'Tema claro ligado.');
     },
 
     'abrir-data': () => abrirDialogo('data'),
@@ -463,6 +466,12 @@
   // Outra aba ou janela gravou alguma coisa: esta aqui se atualiza sozinha.
   window.addEventListener('storage', (evento) => {
     if (evento.key === null || evento.key === Armazenamento.CHAVE) desenhar();
+    // O tema escolhido em outra aba vale aqui também.
+    if (evento.key === null || evento.key === Armazenamento.CHAVE_PREFERENCIAS) {
+      const tema = armazenamento.preferencias.ler().tema;
+      tela.tema = ['claro', 'escuro'].includes(tema) ? tema : null;
+      aplicarTema();
+    }
   });
 
   aplicarTema();

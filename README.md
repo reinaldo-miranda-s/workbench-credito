@@ -58,6 +58,7 @@ Etapa, atraso e indicadores não são gravados. São calculados a cada vez, a pa
 - **HTML, CSS e JavaScript sem framework e sem build.** Abre com dois cliques, publica em qualquer hospedagem de arquivos, e o código que se lê é o que roda. Descartei React com Vite: para três telas traria build e dependências sem resolver nada que o problema pede.
 - **Planilha convertida uma vez, por script.** Ler o `.xlsx` no navegador pediria biblioteca externa.
 - **WCAG 2.2, níveis A e AA, como requisito das telas.** O que foi e o que não foi verificado está em documento próprio.
+- **Tema claro e escuro, fonte Geist.** Abre no tema do sistema e troca no topo. A acessibilidade é testada nos dois.
 
 ## Limitações e o que ficou de fora
 
