@@ -1,6 +1,6 @@
 'use strict';
 
-// Guarda no navegador só o que nasceu na aplicação: pedidos e eventos novos.
+// Guarda no navegador só o que nasceu na aplicação: pedidos, eventos, mensagens e anexos.
 // A carga da planilha não é copiada para cá; ela vem de carga.js e é só leitura.
 // Por isso "restaurar a carga inicial" é apenas apagar esta chave.
 
@@ -13,18 +13,26 @@ var Armazenamento = (function () {
   // Os campos que cada registro gravado precisa ter, todos em texto.
   const CAMPOS_DA_SOLICITACAO = ['solicitacao_id', 'empresa_id', 'tipo', 'descricao', 'prioridade', 'data_abertura', 'prazo_desejado', 'comercial_id'];
   const CAMPOS_DO_EVENTO = ['evento_id', 'solicitacao_id', 'data_evento', 'etapa', 'motivo', 'situacao_evento', 'riscos_id'];
+  const CAMPOS_DA_MENSAGEM = ['mensagem_id', 'solicitacao_id', 'data', 'autor', 'papel', 'texto', 'evento_id'];
 
-  const vazio = () => ({ solicitacoes: [], eventos: [] });
+  // Os arquivos anexados ficam numa chave só deles: são grandes, e faltar espaço para um
+  // anexo não pode impedir de gravar pedidos e eventos.
+  const CHAVE_ANEXOS = 'workbench-credito:anexos';
+
+  const vazio = () => ({ solicitacoes: [], eventos: [], mensagens: [] });
 
   function completo(registro, campos) {
     return Boolean(registro) && campos.every((campo) => typeof registro[campo] === 'string');
   }
 
   // O que está gravado só entra na conta se tiver a forma que a aplicação grava.
+  // Mensagens vieram depois: gravação sem elas continua valendo.
   function formaConhecida(guardado) {
     return Boolean(guardado) && guardado.versao === VERSAO &&
       Array.isArray(guardado.solicitacoes) && guardado.solicitacoes.every((s) => completo(s, CAMPOS_DA_SOLICITACAO)) &&
-      Array.isArray(guardado.eventos) && guardado.eventos.every((e) => completo(e, CAMPOS_DO_EVENTO));
+      Array.isArray(guardado.eventos) && guardado.eventos.every((e) => completo(e, CAMPOS_DO_EVENTO)) &&
+      (guardado.mensagens === undefined || (Array.isArray(guardado.mensagens) &&
+        guardado.mensagens.every((m) => completo(m, CAMPOS_DA_MENSAGEM) && Array.isArray(m.anexos))));
   }
 
   // Faz o papel do localStorage quando o navegador não deixa gravar: mesma
@@ -62,7 +70,9 @@ var Armazenamento = (function () {
 
       try {
         const guardado = JSON.parse(texto);
-        if (formaConhecida(guardado)) return { solicitacoes: guardado.solicitacoes, eventos: guardado.eventos };
+        if (formaConhecida(guardado)) {
+          return { solicitacoes: guardado.solicitacoes, eventos: guardado.eventos, mensagens: guardado.mensagens || [] };
+        }
       } catch (erro) {
         // JSON quebrado: segue para o tratamento abaixo.
       }
@@ -80,7 +90,9 @@ var Armazenamento = (function () {
     }
 
     function gravar(registros) {
-      const texto = JSON.stringify({ versao: VERSAO, solicitacoes: registros.solicitacoes, eventos: registros.eventos });
+      const texto = JSON.stringify({
+        versao: VERSAO, solicitacoes: registros.solicitacoes, eventos: registros.eventos, mensagens: registros.mensagens || [],
+      });
       try {
         storage.setItem(CHAVE, texto);
       } catch (erro) {
@@ -92,7 +104,29 @@ var Armazenamento = (function () {
 
     function limpar() {
       storage.removeItem(CHAVE);
+      storage.removeItem(CHAVE_ANEXOS);
     }
+
+    // Conteúdo de cada anexo (data URL), pelo anexo_id.
+    function todosOsAnexos() {
+      try {
+        return JSON.parse(storage.getItem(CHAVE_ANEXOS)) || {};
+      } catch (erro) {
+        return {};
+      }
+    }
+    const anexos = {
+      ler: (id) => todosOsAnexos()[id] || null,
+      // Grava todos ou nenhum. Devolve false quando o navegador está sem espaço.
+      gravar(novos) {
+        try {
+          storage.setItem(CHAVE_ANEXOS, JSON.stringify(Object.assign(todosOsAnexos(), novos)));
+          return true;
+        } catch (erro) {
+          return false;
+        }
+      },
+    };
 
     // Perfil escolhido e rascunho do formulário. Não são dados do case, só
     // conveniência de tela, por isso ficam em outra chave.
@@ -113,10 +147,10 @@ var Armazenamento = (function () {
       },
     };
 
-    return { ler, gravar, limpar, aviso: () => aviso, preferencias };
+    return { ler, gravar, limpar, aviso: () => aviso, preferencias, anexos };
   }
 
-  return { criar, CHAVE, CHAVE_PREFERENCIAS };
+  return { criar, CHAVE, CHAVE_PREFERENCIAS, CHAVE_ANEXOS };
 })();
 
 if (typeof module !== 'undefined') module.exports = Armazenamento;

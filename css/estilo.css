@@ -294,6 +294,8 @@ textarea { resize: vertical; display: block; }
 
 .prazo small { font-size: var(--miudo); color: var(--tinta-2); margin-left: 6px; white-space: nowrap; }
 .prazo--atrasado small { color: var(--atraso); font-weight: 600; }
+.previsao small { font-size: var(--miudo); color: var(--tinta-2); margin-left: 6px; }
+.previsao--tarde small { color: var(--atraso); font-weight: 600; }
 
 /* ---------- Comercial ---------- */
 
@@ -382,6 +384,54 @@ textarea { resize: vertical; display: block; }
 .mudanca .atalho { background: var(--superficie); }
 .atalho::before { content: "+ "; color: var(--tinta-2); }
 .atalho:hover { filter: brightness(0.96); }
+
+/* Arquivo: o botão do navegador vira pílula, como os outros botões. */
+input[type="file"] { font: inherit; font-size: var(--pequeno); color: var(--tinta-2); max-width: 100%; }
+input[type="file"]::file-selector-button {
+  font: inherit; font-weight: 600; color: var(--tinta); background: var(--campo);
+  border: 1px solid transparent; border-radius: var(--pilula); padding: 6px 14px; margin-right: 10px; cursor: pointer;
+}
+.mudanca input[type="file"]::file-selector-button { background: var(--superficie); }
+
+.anexos { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.anexo {
+  display: inline-flex; align-items: baseline; gap: 8px; max-width: 100%;
+  background: var(--superficie); border: 1px solid var(--linha); border-radius: var(--raio);
+  padding: 5px 12px; font-size: var(--pequeno); text-align: left; color: var(--link);
+}
+.anexo::before { content: "↓"; font-weight: 700; }
+.anexo__nome { font-weight: 600; text-decoration: underline; overflow-wrap: anywhere; }
+.anexo__tamanho { color: var(--tinta-2); }
+.anexo:hover { background: var(--realce); }
+
+/* Previsão de resposta no formulário do pedido. */
+.previsao-do-pedido { background: var(--fundo); border-radius: var(--raio); padding: 12px 14px; margin-top: 4px; display: grid; gap: 4px; }
+.previsao-do-pedido .apagado { font-size: var(--miudo); }
+
+/* Conversa do pedido: mais recente em cima, como no histórico. A cor da borda diz de que lado veio. */
+.conversa { margin-top: 26px; }
+.conversa__form { background: var(--fundo); border-radius: 16px; padding: 16px 18px 18px; margin-bottom: 14px; }
+.conversa__form textarea { background: var(--superficie); }
+.conversa__form input[type="file"]::file-selector-button { background: var(--superficie); }
+.mensagens { display: grid; gap: 10px; }
+.mensagem { border-left: 3px solid var(--linha); padding: 4px 0 4px 14px; }
+.mensagem--riscos { border-left-color: var(--analise); }
+.mensagem--comercial { border-left-color: var(--documentos); }
+.mensagem__quem { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: var(--pequeno); }
+.mensagem__texto { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
+
+/* Gestão por analista: cada analista é um botão que filtra a tabela. */
+.analistas { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+.analista {
+  display: grid; gap: 8px; text-align: left; background: var(--fundo);
+  border: 1px solid transparent; border-radius: 16px; padding: 14px 16px;
+}
+.analista:hover { background: var(--realce); }
+.analista[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--tinta); }
+.analista__nome { font-weight: 700; font-size: 1.0625rem; }
+.analista__numeros { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--pequeno); color: var(--tinta-2); }
+.analista__numeros strong { color: var(--tinta); font-size: 1rem; }
+.analista__atraso, .analista__atraso strong { color: var(--atraso); }
 
 /* Histórico: linha do tempo. Cada evento é um ponto sobre uma linha vertical. */
 .historico { position: relative; }
@@ -504,7 +554,9 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
    o foco, para uma coisa não se confundir com a outra. */
 @media (forced-colors: active) {
   /* Campos e botões preenchidos perdem o fundo aqui: a borda volta a desenhar o contorno. */
-  select, textarea, input[type="date"], input[type="search"], .botao, .relogio, .filtro, .atalho, .opcoes { border-color: ButtonText; }
+  select, textarea, input[type="date"], input[type="search"], .botao, .relogio, .filtro, .atalho, .opcoes, .analista,
+  input[type="file"]::file-selector-button { border-color: ButtonText; }
+  .analista[aria-pressed="true"] { border: 3px solid Highlight; margin: -2px; }
   /* A borda transparente passaria a aparecer em todos; na cor do fundo ela continua invisível.
      No menu ela deixa de avançar 1 px sobre a linha do topo, que senão ficaria interrompida. */
   .areas a { border-bottom-color: Canvas; margin-bottom: 0; }

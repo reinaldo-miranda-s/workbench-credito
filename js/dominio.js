@@ -207,16 +207,19 @@ var Dominio = (function () {
 
     // Pedido da carga e pedido novo entram na mesma lista e passam pelas mesmas regras.
     const solicitacoes = carga.solicitacoes.concat(registros.solicitacoes);
+    // A conversa segue a data de referência, como os eventos: mensagem de outro dia ainda não existe.
+    const mensagens = (registros.mensagens || []).filter((m) => m.data <= dataReferencia);
 
     return solicitacoes.map((s) => situacaoDe(
       s,
       eventos.filter((e) => e.solicitacao_id === s.solicitacao_id),
       empresas.get(s.empresa_id) || null,
       dataReferencia,
+      mensagens.filter((m) => m.solicitacao_id === s.solicitacao_id),
     ));
   }
 
-  function situacaoDe(solicitacao, eventos, empresa, dataReferencia) {
+  function situacaoDe(solicitacao, eventos, empresa, dataReferencia, mensagens) {
     // Só muda a etapa o evento vigente, de etapa conhecida e com data até a
     // referência. Os outros continuam no histórico, marcados com o motivo.
     const historico = eventos.map((e) => {
@@ -251,6 +254,10 @@ var Dominio = (function () {
     if (etapa === 'AGUARDANDO_DOCUMENTOS') comQuem = 'COMERCIAL';
     else if (aberta) comQuem = 'RISCOS';
 
+    // Os anexos que Riscos mandou junto com a pendência, se mandou.
+    const daPendencia = etapa === 'AGUARDANDO_DOCUMENTOS' &&
+      mensagens.find((m) => m.evento_id && m.evento_id === ultimoEvento.evento_id);
+
     return Object.assign({}, solicitacao, {
       empresa,
       etapa,
@@ -261,10 +268,17 @@ var Dominio = (function () {
       desde,
       diasNaEtapa: Math.max(0, diasEntre(desde, dataReferencia)),
       comQuem,
+      // O analista dono do pedido: quem registrou o último evento que vale. Pedido novo,
+      // ainda sem evento, fica com quem a distribuição escolheu na abertura.
+      responsavel: ultimoEvento ? ultimoEvento.riscos_id : (solicitacao.riscos_id || null),
       pendencia: etapa === 'AGUARDANDO_DOCUMENTOS'
-        ? { motivo: ultimoEvento.motivo, riscos_id: ultimoEvento.riscos_id, desde }
+        ? Object.assign(
+          { motivo: ultimoEvento.motivo, riscos_id: ultimoEvento.riscos_id, desde },
+          daPendencia ? { anexos: daPendencia.anexos } : {},
+        )
         : null,
       historico,
+      mensagens,
     });
   }
 
@@ -304,6 +318,77 @@ var Dominio = (function () {
     });
   }
 
+  // ---------- Analistas e previsão ----------
+
+  // Para a Gestão: o que está com cada analista agora.
+  function porAnalista(lista, analistas) {
+    return analistas.map((analista) => {
+      const dele = lista.filter((s) => s.responsavel === analista);
+      return {
+        analista,
+        comRiscos: dele.filter((s) => s.comQuem === 'RISCOS').length,
+        esperandoComercial: dele.filter((s) => s.comQuem === 'COMERCIAL').length,
+        emAtraso: dele.filter((s) => s.atrasada).length,
+        concluidas: dele.filter((s) => !s.aberta).length,
+      };
+    });
+  }
+
+  // Pedido novo vai para quem tem menos trabalho com Riscos. Pedido esperando o
+  // Comercial não conta: o analista não pode fazer nada nele. No empate, o primeiro da lista.
+  function distribuir(lista, analistas) {
+    const trabalho = porAnalista(lista, analistas);
+    return trabalho.reduce((menor, a) => (a.comRiscos < menor.comRiscos ? a : menor)).analista;
+  }
+
+  // Quantos dias, em média, um pedido leva da abertura à conclusão. Sai da própria base,
+  // então muda sozinho conforme os pedidos são concluídos. Sem nenhum concluído, não há média.
+  function tempoMedio(lista) {
+    const concluidos = lista.filter((s) => s.etapa === 'CONCLUIDA');
+    if (!concluidos.length) return null;
+    const soma = concluidos.reduce((total, s) => total + Math.max(0, diasEntre(s.data_abertura, s.desde)), 0);
+    return soma / concluidos.length;
+  }
+
+  function somarDias(texto, dias) {
+    return new Date(emUTC(texto) + dias * 86400000).toISOString().slice(0, 10);
+  }
+
+  // Previsão de resposta de cada pedido com Riscos: os que estão na frente dele na fila
+  // do mesmo analista, mais ele, vezes o tempo médio. Esperando o Comercial não tem
+  // previsão, porque depende de documento; concluído já foi respondido.
+  function previsoes(lista, dataReferencia) {
+    const media = tempoMedio(lista);
+    const resultado = {};
+    if (media === null) return resultado;
+
+    const naFila = ordenarFila(lista.filter((s) => s.comQuem === 'RISCOS'));
+    const posicao = {};
+    for (const s of naFila) {
+      const naFrente = posicao[s.responsavel] || 0;
+      posicao[s.responsavel] = naFrente + 1;
+      const dias = Math.max(1, Math.ceil((naFrente + 1) * media));
+      resultado[s.solicitacao_id] = { naFrente, dias, data: somarDias(dataReferencia, dias) };
+    }
+    return resultado;
+  }
+
+  // A mesma conta para o pedido que ainda está sendo preenchido: entra na fila de quem
+  // a distribuição escolheria, na posição que o prazo e a prioridade dariam a ele.
+  function previsaoParaNovo(lista, analistas, dataReferencia, campos) {
+    const analista = distribuir(lista, analistas);
+    const novo = {
+      solicitacao_id: 'NOVO-999999', // número alto: no empate fica atrás dos que já estavam
+      aberta: true,
+      comQuem: 'RISCOS',
+      responsavel: analista,
+      prazo_desejado: dataValida(String(campos.prazo_desejado)) ? campos.prazo_desejado : '9999-12-31',
+      prioridade: campos.prioridade,
+    };
+    const previsao = previsoes(lista.concat(novo), dataReferencia)[novo.solicitacao_id];
+    return previsao ? Object.assign({ analista }, previsao) : null;
+  }
+
   // ---------- Registros criados na aplicação ----------
 
   function proximoId(prefixo, ids) {
@@ -341,6 +426,7 @@ var Dominio = (function () {
     if (Object.keys(erros).length) return { erros };
 
     const ids = carga.solicitacoes.concat(registros.solicitacoes).map((s) => s.solicitacao_id);
+    const lista = situacaoDasSolicitacoes(carga, registros, dataReferencia);
     return {
       solicitacao: {
         solicitacao_id: proximoId('SOL', ids),
@@ -351,8 +437,88 @@ var Dominio = (function () {
         data_abertura: dataReferencia,
         prazo_desejado: prazo,
         comercial_id,
+        riscos_id: distribuir(lista, carga.perfis.riscos),
       },
     };
+  }
+
+  // Anexo: PDF ou imagem de até 1 MB. O arquivo em si quem guarda é o armazenamento;
+  // aqui entram só nome, tipo e tamanho.
+  const TIPOS_DE_ANEXO = ['application/pdf', 'image/png', 'image/jpeg'];
+  const LIMITE_DO_ANEXO = 1024 * 1024;
+
+  function erroNosAnexos(anexos) {
+    for (const a of anexos) {
+      if (!TIPOS_DE_ANEXO.includes(a.tipo)) return a.nome + ' não foi aceito. Envie PDF, PNG ou JPG.';
+      if (a.tamanho > LIMITE_DO_ANEXO) return a.nome + ' passa de 1 MB. Reduza o arquivo ou divida em partes.';
+    }
+    return '';
+  }
+
+  // Monta a mensagem com identificador próprio e um identificador para cada anexo.
+  function novaMensagem(registros, dados) {
+    const anteriores = registros.mensagens || [];
+    const idsDeAnexos = anteriores.flatMap((m) => m.anexos.map((a) => a.anexo_id));
+    return {
+      mensagem_id: proximoId('MSG', anteriores.map((m) => m.mensagem_id)),
+      solicitacao_id: dados.solicitacao_id,
+      data: dados.data,
+      autor: dados.autor,
+      papel: dados.papel,
+      texto: dados.texto,
+      anexos: dados.anexos.map((a) => {
+        const anexo_id = proximoId('ANX', idsDeAnexos);
+        idsDeAnexos.push(anexo_id);
+        return { anexo_id, nome: String(a.nome), tipo: a.tipo, tamanho: a.tamanho };
+      }),
+      evento_id: dados.evento_id || '',
+    };
+  }
+
+  const idsDeEventos = (carga, registros) => carga.idsDeEventos.concat(registros.eventos.map((e) => e.evento_id));
+
+  // Mensagem na conversa do pedido, de Riscos ou do Comercial, com ou sem anexo.
+  // Com "devolver", o Comercial diz que mandou o que faltava: o pedido volta para
+  // Em análise com o mesmo analista. Devolve { mensagem, evento? } ou { erros }.
+  function registrarMensagem(dados, contexto) {
+    const { carga, registros, dataReferencia } = contexto;
+    const solicitacao_id = normalizarId(dados.solicitacao_id);
+    const texto = String(dados.texto == null ? '' : dados.texto).trim();
+    const anexos = dados.anexos || [];
+    const autor = normalizarId(dados.autor);
+
+    const atual = situacaoDasSolicitacoes(carga, registros, dataReferencia)
+      .find((s) => s.solicitacao_id === solicitacao_id);
+    if (!atual) return { erros: { solicitacao_id: 'Solicitação não encontrada.' } };
+
+    const erros = {};
+    if (dados.devolver && (dados.papel !== 'COMERCIAL' || atual.etapa !== 'AGUARDANDO_DOCUMENTOS')) {
+      erros.solicitacao_id = 'Esta solicitação não está aguardando documentos do Comercial.';
+    }
+    const erroDoAnexo = erroNosAnexos(anexos);
+    if (erroDoAnexo) erros.anexos = erroDoAnexo;
+    else if (dados.devolver && !anexos.length) erros.anexos = 'Anexe o documento que faltava antes de devolver para análise.';
+    else if (!texto && !anexos.length) erros.texto = 'Escreva a mensagem ou anexe um arquivo.';
+    if (Object.keys(erros).length) return { erros };
+
+    let evento;
+    if (dados.devolver) {
+      evento = {
+        evento_id: proximoId('EVT', idsDeEventos(carga, registros)),
+        solicitacao_id,
+        data_evento: dataReferencia,
+        etapa: 'EM_ANALISE',
+        motivo: 'Documentos enviados pelo Comercial: ' + anexos.map((a) => a.nome).join(', '),
+        situacao_evento: 'VIGENTE',
+        riscos_id: atual.responsavel, // volta para quem pediu
+        comercial_id: autor,
+      };
+    }
+    const mensagem = novaMensagem(registros, {
+      solicitacao_id, data: dataReferencia, autor, papel: dados.papel, texto, anexos,
+      evento_id: evento ? evento.evento_id : '',
+    });
+    return evento ? { mensagem, evento } : { mensagem };
   }
 
   // Qualquer mudança entre etapas é aceita, desde que vire evento. Entrar em
@@ -374,20 +540,30 @@ var Dominio = (function () {
 
     if (!riscos_id) erros.riscos_id = 'Escolha o perfil de Riscos.';
 
+    // Anexo só acompanha a pendência: é o que mostra ao Comercial o que está errado.
+    const anexos = dados.etapa === 'AGUARDANDO_DOCUMENTOS' ? (dados.anexos || []) : [];
+    const erroDoAnexo = erroNosAnexos(anexos);
+    if (erroDoAnexo) erros.anexos = erroDoAnexo;
+
     if (Object.keys(erros).length) return { erros };
 
-    const ids = carga.idsDeEventos.concat(registros.eventos.map((e) => e.evento_id));
-    return {
-      evento: {
-        evento_id: proximoId('EVT', ids),
-        solicitacao_id,
-        data_evento: dataReferencia,
-        etapa: dados.etapa,
-        motivo,
-        situacao_evento: 'VIGENTE',
-        riscos_id,
-      },
+    const evento = {
+      evento_id: proximoId('EVT', idsDeEventos(carga, registros)),
+      solicitacao_id,
+      data_evento: dataReferencia,
+      etapa: dados.etapa,
+      motivo,
+      situacao_evento: 'VIGENTE',
+      riscos_id,
     };
+    if (dados.etapa !== 'AGUARDANDO_DOCUMENTOS') return { evento };
+
+    // A pendência também entra na conversa do pedido, para o Comercial responder ali.
+    const mensagem = novaMensagem(registros, {
+      solicitacao_id, data: dataReferencia, autor: riscos_id, papel: 'RISCOS', texto: motivo, anexos,
+      evento_id: evento.evento_id,
+    });
+    return { evento, mensagem };
   }
 
   return {
@@ -400,8 +576,14 @@ var Dominio = (function () {
     situacaoDasSolicitacoes,
     calcularIndicadores,
     ordenarFila,
+    porAnalista,
+    distribuir,
+    tempoMedio,
+    previsoes,
+    previsaoParaNovo,
     abrirSolicitacao,
     registrarEtapa,
+    registrarMensagem,
     diasEntre,
     formatarData,
   };

@@ -34,12 +34,17 @@ const registros = {
     evento_id: 'EVT-016', solicitacao_id: 'SOL-013', data_evento: '2026-12-01', etapa: 'EM_ANALISE',
     motivo: '', situacao_evento: 'VIGENTE', riscos_id: 'RIS-01',
   }],
+  mensagens: [{
+    mensagem_id: 'MSG-001', solicitacao_id: 'SOL-013', data: '2026-12-01', autor: 'RIS-01', papel: 'RISCOS',
+    texto: 'Balanço com erro na DRE', evento_id: '',
+    anexos: [{ anexo_id: 'ANX-001', nome: 'erros.pdf', tipo: 'application/pdf', tamanho: 12 }],
+  }],
 };
 
 describe('Armazenamento', () => {
   test('sem nada gravado começa vazio e sem aviso', () => {
     const a = Armazenamento.criar(new StorageFalso());
-    assert.deepEqual(a.ler(), { solicitacoes: [], eventos: [] });
+    assert.deepEqual(a.ler(), { solicitacoes: [], eventos: [], mensagens: [] });
     assert.equal(a.aviso(), null);
   });
 
@@ -55,7 +60,7 @@ describe('Armazenamento', () => {
   test('conteúdo ilegível não derruba a aplicação: começa vazio, avisa e guarda o original à parte', () => {
     const storage = new StorageFalso({ [Armazenamento.CHAVE]: '{"solicitacoes": [' });
     const a = Armazenamento.criar(storage);
-    assert.deepEqual(a.ler(), { solicitacoes: [], eventos: [] });
+    assert.deepEqual(a.ler(), { solicitacoes: [], eventos: [], mensagens: [] });
     assert.equal(a.aviso(), 'DADOS_ILEGIVEIS');
     assert.equal(storage.getItem(Armazenamento.CHAVE + ':ilegivel'), '{"solicitacoes": [');
   });
@@ -63,7 +68,7 @@ describe('Armazenamento', () => {
   test('conteúdo em formato que a aplicação não conhece também é tratado como ilegível', () => {
     const outroFormato = JSON.stringify({ versao: 99, pedidos: [] });
     const a = Armazenamento.criar(new StorageFalso({ [Armazenamento.CHAVE]: outroFormato }));
-    assert.deepEqual(a.ler(), { solicitacoes: [], eventos: [] });
+    assert.deepEqual(a.ler(), { solicitacoes: [], eventos: [], mensagens: [] });
     assert.equal(a.aviso(), 'DADOS_ILEGIVEIS');
   });
 
@@ -71,11 +76,20 @@ describe('Armazenamento', () => {
     ['uma posição vazia na lista de pedidos', { versao: 1, solicitacoes: [null], eventos: [] }],
     ['um pedido sem prazo', { versao: 1, solicitacoes: [{ ...registros.solicitacoes[0], prazo_desejado: undefined }], eventos: [] }],
     ['um evento sem o pedido a que pertence', { versao: 1, solicitacoes: [], eventos: [{ ...registros.eventos[0], solicitacao_id: 13 }] }],
+    ['uma mensagem sem texto', { versao: 1, solicitacoes: [], eventos: [], mensagens: [{ ...registros.mensagens[0], texto: null }] }],
+    ['uma mensagem com anexos fora de lista', { versao: 1, solicitacoes: [], eventos: [], mensagens: [{ ...registros.mensagens[0], anexos: 'x' }] }],
   ];
+
+  test('o que foi gravado antes da conversa existir continua valendo, sem mensagens', () => {
+    const antigo = { versao: 1, solicitacoes: registros.solicitacoes, eventos: registros.eventos };
+    const a = Armazenamento.criar(new StorageFalso({ [Armazenamento.CHAVE]: JSON.stringify(antigo) }));
+    assert.deepEqual(a.ler(), { solicitacoes: registros.solicitacoes, eventos: registros.eventos, mensagens: [] });
+    assert.equal(a.aviso(), null);
+  });
   for (const [caso, conteudo] of malformados) {
     test(`registro gravado com ${caso} é tratado como ilegível, em vez de entrar na conta`, () => {
       const a = Armazenamento.criar(new StorageFalso({ [Armazenamento.CHAVE]: JSON.stringify(conteudo) }));
-      assert.deepEqual(a.ler(), { solicitacoes: [], eventos: [] });
+      assert.deepEqual(a.ler(), { solicitacoes: [], eventos: [], mensagens: [] });
       assert.equal(a.aviso(), 'DADOS_ILEGIVEIS');
     });
   }
@@ -116,7 +130,7 @@ describe('Armazenamento', () => {
     const a = Armazenamento.criar(storage);
     a.gravar(registros);
     a.limpar();
-    assert.deepEqual(a.ler(), { solicitacoes: [], eventos: [] });
+    assert.deepEqual(a.ler(), { solicitacoes: [], eventos: [], mensagens: [] });
     assert.equal(storage.getItem(Armazenamento.CHAVE), null);
   });
 
@@ -128,6 +142,39 @@ describe('Armazenamento', () => {
     assert.deepEqual(Armazenamento.criar(storage).preferencias.ler(), {
       comercial: 'COM-03', rascunho: { descricao: 'Revisão do limite' },
     });
+  });
+
+  test('o arquivo anexado fica guardado à parte e volta pelo identificador', () => {
+    const storage = new StorageFalso();
+    assert.equal(Armazenamento.criar(storage).anexos.gravar({ 'ANX-001': 'data:application/pdf;base64,AAA' }), true);
+    assert.equal(Armazenamento.criar(storage).anexos.ler('ANX-001'), 'data:application/pdf;base64,AAA');
+    assert.equal(Armazenamento.criar(storage).anexos.ler('ANX-404'), null);
+  });
+
+  test('sem espaço para o anexo, nada é gravado e quem chamou fica sabendo', () => {
+    const storage = new StorageQueEnche();
+    const a = Armazenamento.criar(storage);
+    a.anexos.gravar({ 'ANX-001': 'um' });
+    storage.cheio = true;
+    assert.equal(a.anexos.gravar({ 'ANX-002': 'dois' }), false);
+    assert.equal(a.anexos.ler('ANX-002'), null);
+    assert.equal(a.anexos.ler('ANX-001'), 'um');
+    // Faltar espaço para anexo não joga os registros para a memória.
+    assert.equal(a.aviso(), null);
+  });
+
+  test('limpar apaga também os anexos', () => {
+    const storage = new StorageFalso();
+    const a = Armazenamento.criar(storage);
+    a.anexos.gravar({ 'ANX-001': 'um' });
+    a.limpar();
+    assert.equal(a.anexos.ler('ANX-001'), null);
+  });
+
+  test('anexos ilegíveis voltam vazios em vez de quebrar', () => {
+    const a = Armazenamento.criar(new StorageFalso({ [Armazenamento.CHAVE_ANEXOS]: '{' }));
+    assert.equal(a.anexos.ler('ANX-001'), null);
+    assert.equal(a.anexos.gravar({ 'ANX-002': 'dois' }), true);
   });
 
   test('preferências ilegíveis voltam vazias em vez de quebrar', () => {

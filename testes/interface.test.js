@@ -188,7 +188,9 @@ describe('Entrada pelo Comercial', () => {
     await captura(page, '02-cadastro-confirmacao');
 
     await irPara(page, '#/riscos');
-    assert.ok((await codigosDaFila(page)).includes('SOL-013'), 'entra na fila de Riscos');
+    assert.ok(!(await codigosDaFila(page)).includes('SOL-013'), 'não vai para RIS-01, que tem 4 pedidos com Riscos');
+    await page.getByLabel('Perfil simulado').selectOption('RIS-02');
+    assert.ok((await codigosDaFila(page)).includes('SOL-013'), 'cai sozinho na fila de RIS-02, que tinha 2');
 
     await irPara(page, '#/gestao');
     assert.equal((await codigosDaTabela(page)).length, 13);
@@ -261,7 +263,7 @@ describe('Entrada pelo Comercial', () => {
 
     await irPara(page, '#/comercial');
     await nadaVirouElemento('Comercial: cartão com a pendência');
-    await page.getByRole('button', { name: 'Ver histórico de SOL-013' }).click();
+    await page.getByRole('button', { name: 'Ver histórico e conversa de SOL-013' }).click();
     await nadaVirouElemento('janela de consulta');
     assert.doesNotMatch(await page.title(), /invadido/);
   });
@@ -280,27 +282,32 @@ describe('Entrada pelo Comercial', () => {
 // ---------- Andamento por Riscos ----------
 
 describe('Andamento por Riscos', () => {
-  test('a fila abre com o que está com Riscos, do prazo mais curto para o mais longo', async () => {
+  test('a fila abre com os pedidos do analista do perfil, do prazo mais curto para o mais longo', async () => {
     const page = await abrir('#/riscos');
-    assert.deepEqual(await codigosDaFila(page), ['SOL-001', 'SOL-009', 'SOL-002', 'SOL-010', 'SOL-005', 'SOL-006']);
+    assert.deepEqual(await codigosDaFila(page), ['SOL-001', 'SOL-002', 'SOL-010', 'SOL-006']);
     assert.match(await texto(page.locator('#titulo-detalhe')), /SOL-001/, 'o primeiro da fila já vem aberto');
     assert.deepEqual(await textosDe(page.locator('.filtro')),
-      ['Com Riscos 6', 'Recebida 2', 'Em análise 4', 'Aguardando documentos 3', 'Concluída 3', 'Todas 12']);
-    assert.equal(await page.locator('#filtro-COM_RISCOS').getAttribute('aria-pressed'), 'true');
+      ['Meus 4', 'Com Riscos 6', 'Recebida 2', 'Em análise 4', 'Aguardando documentos 3', 'Concluída 3', 'Todas 12']);
+    assert.equal(await page.locator('#filtro-MEUS').getAttribute('aria-pressed'), 'true');
+
+    // RIS-02 também vê o que está esperando o Comercial: é dele e pode cobrar.
+    await page.getByLabel('Perfil simulado').selectOption('RIS-02');
+    assert.deepEqual(await codigosDaFila(page), ['SOL-007', 'SOL-009', 'SOL-003', 'SOL-011', 'SOL-005']);
   });
 
-  test('clicar de novo no filtro ligado volta para o que está com Riscos', async () => {
+  test('clicar de novo no filtro ligado volta para a fila do analista', async () => {
     const page = await abrir('#/riscos');
     await page.locator('#filtro-TODAS').click();
     assert.equal((await codigosDaFila(page)).length, 12);
     await page.locator('#filtro-TODAS').click();
-    assert.equal((await codigosDaFila(page)).length, 6);
-    assert.equal(await page.locator('#filtro-COM_RISCOS').getAttribute('aria-pressed'), 'true');
+    assert.equal((await codigosDaFila(page)).length, 4);
+    assert.equal(await page.locator('#filtro-MEUS').getAttribute('aria-pressed'), 'true');
     assert.equal(await focoEm(page), 'filtro-TODAS', 'o foco fica no botão em que a pessoa clicou');
   });
 
   test('a busca acha o pedido pelo código ou pelo nome da empresa, sem tirar o cursor do campo', async () => {
     const page = await abrir('#/riscos');
+    await page.locator('#filtro-COM_RISCOS').click();
     await page.getByLabel('Buscar por código ou empresa').fill('ficticia 05');
     assert.deepEqual(await codigosDaFila(page), ['SOL-005']);
     assert.equal(await focoEm(page), 'busca');
@@ -324,6 +331,7 @@ describe('Andamento por Riscos', () => {
   // recriado no meio da composição, o texto sai embaralhado.
   test('a busca aceita texto escrito por composição, como no teclado do celular', async () => {
     const page = await abrir('#/riscos');
+    await page.locator('#filtro-COM_RISCOS').click();
     await page.locator('#busca').focus();
     const cdp = await page.context().newCDPSession(page);
     for (const parcial of ['s', 'so', 'sol']) {
@@ -337,6 +345,7 @@ describe('Andamento por Riscos', () => {
 
   test('quando o pedido procurado está fora do filtro, a busca oferece procurar em todas', async () => {
     const page = await abrir('#/riscos');
+    await page.locator('#filtro-COM_RISCOS').click();
     await page.getByLabel('Buscar por código ou empresa').fill('sol-011');
     assert.equal(await texto(page.locator('#recorte')), 'Mostrando 0 de 12 · Com Riscos · busca por "sol-011"');
     assert.match(await texto(page.locator('.painel--fila .vazio')), /Nenhuma solicitação nesse filtro com "sol-011"/);
@@ -349,6 +358,7 @@ describe('Andamento por Riscos', () => {
 
   test('busca sem resultado diz o que aconteceu e oferece limpar', async () => {
     const page = await abrir('#/riscos');
+    await page.locator('#filtro-COM_RISCOS').click();
     await page.getByLabel('Buscar por código ou empresa').fill('zzz');
     assert.equal(await texto(page.locator('#recorte')), 'Mostrando 0 de 12 · Com Riscos · busca por "zzz"');
 
@@ -381,7 +391,7 @@ describe('Andamento por Riscos', () => {
     await irPara(page, '#/riscos/SOL-007');
     assert.match(await texto(page.locator('.ficha')), /Com quem está Comercial · COM-02 Na etapa há 6 dias/);
     assert.match(await texto(page.locator('.pendencia')), /Pendência registrada por RIS-02 em 25\/11\/2026/);
-    assert.match(await texto(page.locator('#form-mudanca')), /Quando o Comercial enviar o que falta, mova para Em análise/);
+    assert.match(await texto(page.locator('#form-mudanca')), /Quando o Comercial enviar pela conversa, o pedido volta sozinho para Em análise/);
 
     await irPara(page, '#/riscos/SOL-004');
     assert.match(await texto(page.locator('.ficha')), /Com quem está Ninguém Na etapa desde 25\/11\/2026/);
@@ -448,7 +458,8 @@ describe('Andamento por Riscos', () => {
     const cartao = await texto(page.locator('.cartao', { hasText: 'SOL-001' }));
     assert.match(cartao, /Parado esperando você desde hoje/);
     assert.match(cartao, /Falta: Balanço e DRE de 2025/);
-    assert.match(cartao, /Envie o que falta a RIS-02/);
+    assert.match(cartao, /RIS-02 registrou a pendência em 01\/12\/2026/);
+    assert.match(cartao, /Envie o documento pela conversa do pedido/);
     await captura(page, '05-comercial-ve-o-que-falta');
 
     await irPara(page, '#/gestao');
@@ -474,6 +485,126 @@ describe('Andamento por Riscos', () => {
   });
 });
 
+// ---------- Previsão, conversa com anexos e fila por analista ----------
+
+// Arquivo feito na hora, sem nada real dentro. Playwright entrega ao campo como se a pessoa escolhesse.
+const arquivo = (nome, bytes = 2048, mimeType = 'application/pdf') => ({ name: nome, mimeType, buffer: Buffer.alloc(bytes, 65) });
+
+describe('Previsão, conversa e analistas', () => {
+  test('o formulário mostra a previsão de resposta e avisa quando o prazo desejado é antes dela', async () => {
+    const page = await abrir();
+    await page.getByRole('radio', { name: 'Alta' }).check();
+    await page.getByLabel('Prazo desejado').fill('2026-12-05');
+    const previsao = page.locator('#previsao-do-pedido');
+    assert.match(await texto(previsao), /Previsão de resposta: 07\/12\/2026, em 6 dias\. Vai para RIS-02, que tem 2 pedidos na frente\./);
+    assert.match(await texto(previsao), /Conta: 3 × 2 dias/);
+    assert.match(await texto(previsao), /O prazo desejado é antes da previsão/);
+
+    await page.getByLabel('Prazo desejado').fill('2026-12-10');
+    assert.doesNotMatch(await texto(previsao), /antes da previsão/, 'com prazo depois da previsão, não há aviso');
+    assert.equal(await focoEm(page), 'pedido-prazo', 'só a previsão é refeita: o foco continua no campo de data');
+    await captura(page, '18-cadastro-com-previsao');
+  });
+
+  test('a ficha mostra o analista e a previsão de cada pedido', async () => {
+    const page = await abrir('#/riscos/SOL-002');
+    assert.match(await texto(page.locator('.ficha')), /Analista responsável RIS-01 Previsão de resposta 05\/12\/2026 1 pedido na frente · depois do prazo desejado/);
+    await irPara(page, '#/riscos/SOL-007');
+    assert.match(await texto(page.locator('.ficha')), /Previsão de resposta Depende do envio dos documentos/);
+  });
+
+  test('Riscos anexa o erro na pendência, o Comercial baixa, responde com o documento e o pedido volta sozinho para Em análise', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    await page.getByRole('radio', { name: 'Aguardando documentos' }).check();
+    await page.locator('#mudanca-motivo').fill('DRE de 2025 não fecha com o balanço');
+    await page.getByLabel('Anexar o que você achou').setInputFiles(arquivo('dre-com-erros.pdf'));
+    await page.getByRole('button', { name: 'Registrar mudança' }).click();
+    await focoChegaEm(page, 'feito');
+    assert.equal(await texto(page.locator('#feito')), 'SOL-001 passou para Aguardando documentos. Registrado como EVT-016, com 1 anexo.');
+    assert.match(await texto(page.locator('.pendencia')), /dre-com-erros\.pdf/, 'o anexo aparece junto do que falta');
+    assert.match(await texto(page.locator('.mensagens')), /RIS-01 Riscos · 01\/12\/2026 pediu documentos DRE de 2025 não fecha com o balanço/);
+
+    // O Comercial vê o arquivo no cartão e consegue baixar.
+    await irPara(page, '#/comercial');
+    await page.getByLabel('Perfil simulado').selectOption('COM-02');
+    const cartao = page.locator('.cartao', { hasText: 'SOL-001' });
+    const [download] = await Promise.all([page.waitForEvent('download'), cartao.getByRole('button', { name: /dre-com-erros\.pdf/ }).click()]);
+    assert.equal(download.suggestedFilename(), 'dre-com-erros.pdf');
+
+    // Responde pela conversa: sem anexo, não dá para devolver.
+    await page.locator('#responder-SOL-001').click();
+    await focoChegaEm(page, 'conversa-texto');
+    await page.locator('#conversa-texto').fill('Segue a DRE corrigida');
+    await page.getByRole('button', { name: 'Enviar documentos e devolver para análise' }).click();
+    await focoChegaEm(page, 'conversa-anexos');
+    assert.equal(await texto(page.locator('#erro-conversa-anexos')), 'Anexe o documento que faltava antes de devolver para análise.');
+    assert.equal(await page.locator('#conversa-texto').inputValue(), 'Segue a DRE corrigida', 'o texto digitado continua lá');
+
+    await page.getByLabel(/^Anexos/).setInputFiles(arquivo('dre-corrigida.pdf'));
+    await page.getByRole('button', { name: 'Enviar documentos e devolver para análise' }).click();
+    await focoChegaEm(page, 'feito-conversa');
+    assert.equal(await texto(page.locator('#feito-conversa')), 'Documentos enviados. SOL-001 voltou para Em análise com RIS-01.');
+    assert.match(await texto(page.locator('#dialogo .detalhe__topo')), /Em análise/);
+    assert.match(await texto(page.locator('#dialogo .historico li').first()), /COM-02 \(Comercial\) · EVT-017/);
+    await captura(page, '19-comercial-devolve-com-documento');
+    await page.keyboard.press('Escape');
+
+    // Riscos recebe de volta, com o documento na conversa.
+    await irPara(page, '#/riscos/SOL-001');
+    assert.match(await texto(page.locator('.detalhe__topo')), /Em análise/);
+    assert.match(await texto(page.locator('.mensagens li').first()), /COM-02 Comercial · 01\/12\/2026 devolveu para análise Segue a DRE corrigida dre-corrigida\.pdf/);
+    await captura(page, '20-riscos-recebe-o-documento');
+
+    // Restaurar a carga apaga também os arquivos.
+    assert.ok(await page.evaluate(() => localStorage.getItem('workbench-credito:anexos')));
+    await page.getByRole('button', { name: 'Sobre os dados' }).click();
+    await page.getByRole('button', { name: 'Restaurar a carga inicial' }).click();
+    await page.getByRole('button', { name: 'Sim, apagar' }).click();
+    assert.equal(await page.evaluate(() => localStorage.getItem('workbench-credito:anexos')), null);
+  });
+
+  test('arquivo acima de 1 MB é recusado pelo nome e nada é registrado', async () => {
+    const page = await abrir('#/riscos/SOL-002');
+    await page.locator('#conversa-texto').fill('Segue a planilha');
+    await page.getByLabel(/^Anexos/).setInputFiles(arquivo('grande.pdf', 1024 * 1024 + 1));
+    await page.getByRole('button', { name: 'Enviar mensagem' }).click();
+    await focoChegaEm(page, 'conversa-anexos');
+    assert.equal(await texto(page.locator('#erro-conversa-anexos')), 'grande.pdf passa de 1 MB. Reduza o arquivo ou divida em partes.');
+    assert.equal(await gravado(page), null, 'nada foi gravado');
+  });
+
+  test('Riscos e Comercial conversam sem mudar a etapa', async () => {
+    const page = await abrir('#/riscos/SOL-002');
+    await page.locator('#conversa-texto').fill('O faturamento de outubro veio zerado. Confere?');
+    await page.getByRole('button', { name: 'Enviar mensagem' }).click();
+    await focoChegaEm(page, 'feito-conversa');
+    assert.match(await texto(page.locator('.detalhe__topo')), /Em análise/, 'a etapa não muda');
+
+    await irPara(page, '#/comercial');
+    await page.getByLabel('Perfil simulado').selectOption('COM-03');
+    assert.match(await texto(page.locator('.cartao', { hasText: 'SOL-002' })), /1 mensagem/);
+    await page.getByRole('button', { name: 'Ver histórico e conversa de SOL-002' }).click();
+    assert.match(await texto(page.locator('#dialogo .mensagens')), /O faturamento de outubro veio zerado/);
+    assert.equal(await page.locator('#devolver').count(), 0, 'sem pendência, não há o que devolver');
+  });
+
+  test('a Gestão mostra cada analista e filtra a tabela por ele', async () => {
+    const page = await abrir('#/gestao');
+    assert.match(await texto(page.locator('#analista-RIS-01')), /RIS-01 4 na fila 0 esperando o Comercial 2 em atraso 3 concluídas/);
+    assert.match(await texto(page.locator('#analista-RIS-02')), /RIS-02 2 na fila 3 esperando o Comercial 2 em atraso 0 concluídas/);
+
+    await page.locator('#analista-RIS-02').click();
+    assert.deepEqual(await codigosDaTabela(page), ['SOL-007', 'SOL-009', 'SOL-003', 'SOL-011', 'SOL-005']);
+    assert.equal(await texto(page.locator('#recorte')), 'Mostrando 5 de 12 · Analista RIS-02');
+    assert.equal(await page.locator('#analista-RIS-02').getAttribute('aria-pressed'), 'true');
+    await captura(page, '21-gestao-por-analista');
+
+    // A Gestão lê a conversa, mas não escreve.
+    await page.getByRole('button', { name: 'SOL-007' }).click();
+    assert.equal(await page.locator('#form-conversa').count(), 0);
+  });
+});
+
 // ---------- Gestão ----------
 
 describe('Gestão', () => {
@@ -485,7 +616,7 @@ describe('Gestão', () => {
     assert.deepEqual(await textosDe(page.locator('.filtro')),
       ['Todas 12', 'Recebida 2', 'Em análise 4', 'Aguardando documentos 3', 'Concluída 3']);
     assert.deepEqual(await textosDe(page.locator('thead th')),
-      ['Solicitação', 'Empresa', 'Etapa', 'Com quem está', 'Na etapa', 'Prazo desejado', 'Tipo', 'Prioridade']);
+      ['Solicitação', 'Empresa', 'Etapa', 'Com quem está', 'Analista', 'Na etapa', 'Prazo desejado', 'Tipo', 'Prioridade']);
     await captura(page, '06-gestao-indicadores-da-carga');
   });
 
@@ -823,6 +954,16 @@ describe('Acessibilidade', () => {
     await page.locator('#mudanca-motivo').fill('Balancete recente');
     await page.getByRole('button', { name: 'Registrar mudança' }).click();
     await conferir('Riscos depois de registrar');
+    await page.getByLabel(/^Anexos/).setInputFiles({ name: 'grande.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(1024 * 1024 + 1) });
+    await page.getByRole('button', { name: 'Enviar mensagem' }).click();
+    await conferir('Riscos com erro de anexo na conversa');
+
+    await irPara(page, '#/comercial');
+    await page.getByLabel('Perfil simulado').selectOption('COM-02');
+    await conferir('Comercial com pendência no cartão');
+    await page.locator('#responder-SOL-001').click();
+    await conferir('Comercial enviando documentos pela conversa');
+    await page.keyboard.press('Escape');
 
     await irPara(page, '#/gestao');
     await conferir('Gestão');
@@ -1012,9 +1153,9 @@ describe('Acessibilidade', () => {
 
   test('voltar no navegador leva o foco para o título do pedido que ficou na tela', async () => {
     const page = await abrir('#/riscos');
-    await page.locator('#item-SOL-009').click();
+    await page.locator('#item-SOL-002').click();
     await focoChegaEm(page, 'titulo-detalhe');
-    await page.locator('#etapa-EM_ANALISE').focus();
+    await page.locator('#etapa-CONCLUIDA').focus();
 
     await page.goBack();
     await page.waitForFunction(() => document.getElementById('titulo-detalhe').textContent.includes('SOL-001'));
@@ -1095,20 +1236,20 @@ describe('Acessibilidade', () => {
       const page = await abrir('#/riscos', altoContraste);
       const estilo = (id, propriedade) => page.locator('#' + id).evaluate((el, p) => getComputedStyle(el)[p], propriedade);
 
-      assert.equal(await estilo('filtro-COM_RISCOS', 'outlineStyle'), 'none', 'filtro ligado e sem foco não tem contorno de foco');
-      assert.notEqual(await estilo('filtro-COM_RISCOS', 'borderTopColor'), await estilo('filtro-TODAS', 'borderTopColor'), 'o filtro ligado se distingue pela borda');
+      assert.equal(await estilo('filtro-MEUS', 'outlineStyle'), 'none', 'filtro ligado e sem foco não tem contorno de foco');
+      assert.notEqual(await estilo('filtro-MEUS', 'borderTopColor'), await estilo('filtro-TODAS', 'borderTopColor'), 'o filtro ligado se distingue pela borda');
       // A barra do que está selecionado tem de existir só nele: nos outros ela fica da cor do fundo.
       const fundoDe = (seletor) => page.locator(seletor).evaluate((el) => getComputedStyle(el).backgroundColor);
       assert.notEqual(await estilo('item-SOL-001', 'borderLeftColor'), await fundoDe('#painel-da-fila'), 'o pedido aberto tem barra lateral');
-      assert.equal(await estilo('item-SOL-009', 'borderLeftColor'), await fundoDe('#painel-da-fila'), 'os outros pedidos da fila não têm');
+      assert.equal(await estilo('item-SOL-002', 'borderLeftColor'), await fundoDe('#painel-da-fila'), 'os outros pedidos da fila não têm');
       assert.notEqual(await estilo('area-riscos', 'borderBottomColor'), await fundoDe('.topo'), 'a área atual tem barra no menu');
       assert.equal(await estilo('area-gestao', 'borderBottomColor'), await fundoDe('.topo'), 'as outras áreas não têm');
       // Essa barra da cor do fundo não pode avançar sobre a linha que fecha o topo.
       const fimDe = (seletor) => page.locator(seletor).evaluate((el) => el.getBoundingClientRect().bottom);
       assert.ok(await fimDe('#area-gestao') <= await fimDe('.topo') - 1, 'o menu não cobre a linha de baixo do topo');
 
-      await page.locator('#filtro-COM_RISCOS').focus();
-      assert.equal(await estilo('filtro-COM_RISCOS', 'outlineStyle'), 'solid', 'com foco, o contorno aparece');
+      await page.locator('#filtro-MEUS').focus();
+      assert.equal(await estilo('filtro-MEUS', 'outlineStyle'), 'solid', 'com foco, o contorno aparece');
     } finally {
       await altoContraste.close();
     }

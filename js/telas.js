@@ -37,12 +37,19 @@ var Telas = (function () {
     DADOS_ILEGIVEIS: '<strong>Os registros salvos neste navegador estavam ilegíveis.</strong> Eles foram guardados à parte e a aplicação voltou para a carga inicial.',
   };
 
-  const NOME_DO_FILTRO = { TODAS: 'Todas', ABERTAS: 'Abertas', COM_RISCOS: 'Com Riscos', EM_ATRASO: 'Em atraso' };
-  const nomeDoFiltro = (filtro) => NOME_DO_FILTRO[filtro] || D.rotulo(filtro);
+  const NOME_DO_FILTRO = { TODAS: 'Todas', ABERTAS: 'Abertas', COM_RISCOS: 'Com Riscos', EM_ATRASO: 'Em atraso', MEUS: 'Meus' };
+  // Filtro por analista na Gestão: "ANALISTA:RIS-01".
+  const PREFIXO_ANALISTA = 'ANALISTA:';
+  const nomeDoFiltro = (filtro) => (filtro.startsWith(PREFIXO_ANALISTA)
+    ? 'Analista ' + filtro.slice(PREFIXO_ANALISTA.length)
+    : NOME_DO_FILTRO[filtro] || D.rotulo(filtro));
 
-  // Recorte da lista. Fora os quatro primeiros, o filtro é a própria etapa.
-  function filtrar(lista, filtro) {
+  // Recorte da lista. Fora os primeiros, o filtro é a própria etapa. "Meus" são os
+  // pedidos abertos do analista do perfil escolhido em Riscos.
+  function filtrar(lista, filtro, perfil) {
     if (filtro === 'TODAS') return lista;
+    if (filtro === 'MEUS') return lista.filter((s) => s.aberta && s.responsavel === perfil);
+    if (filtro.startsWith(PREFIXO_ANALISTA)) return lista.filter((s) => s.responsavel === filtro.slice(PREFIXO_ANALISTA.length));
     if (filtro === 'ABERTAS') return lista.filter((s) => s.aberta);
     if (filtro === 'COM_RISCOS') return lista.filter((s) => s.comQuem === 'RISCOS');
     if (filtro === 'EM_ATRASO') return lista.filter((s) => s.atrasada);
@@ -113,6 +120,31 @@ var Telas = (function () {
     return s.diasNaEtapa === 0 ? 'desde hoje' : 'há ' + plural(s.diasNaEtapa, 'dia', 'dias');
   }
 
+  const decimal = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
+
+  // Previsão de resposta de um pedido que já está na fila. A conta está em dominio.js.
+  function previsao(s, foto) {
+    if (!s.aberta) return 'Respondido em ' + data(s.desde);
+    if (s.comQuem === 'COMERCIAL') return 'Depende do envio dos documentos';
+    const p = foto.previsoes[s.solicitacao_id];
+    if (!p) return 'Sem pedido concluído na base para estimar';
+    const depoisDoPrazo = p.data > s.prazo_desejado;
+    return '<span class="previsao' + (depoisDoPrazo ? ' previsao--tarde' : '') + '">' + data(p.data) + ' <small>' +
+      (p.naFrente ? plural(p.naFrente, 'pedido', 'pedidos') + ' na frente' : 'é o próximo da fila') +
+      (depoisDoPrazo ? ' · depois do prazo desejado' : '') + '</small></span>';
+  }
+
+  // Lista de arquivos com botão para baixar. O prefixo evita id repetido quando o mesmo
+  // anexo aparece em dois lugares da tela.
+  function listaDeAnexos(anexos, prefixo) {
+    if (!anexos || !anexos.length) return '';
+    const tamanho = (bytes) => Math.max(1, Math.round(bytes / 1024)) + ' KB';
+    return '<ul class="anexos" role="list">' + anexos.map((a) => `
+      <li><button type="button" class="anexo" id="${prefixo}${esc(a.anexo_id)}" data-acao="baixar-anexo" data-anexo="${esc(a.anexo_id)}" data-nome="${esc(a.nome)}">
+        <span class="anexo__nome">${esc(a.nome)}</span> <span class="anexo__tamanho">${tamanho(a.tamanho)}<span class="so-leitor">, baixar</span></span>
+      </button></li>`).join('') + '</ul>';
+  }
+
   function seletorDePerfil(id, opcoes, atual) {
     return `
       <label class="perfil" for="${id}">Perfil simulado
@@ -141,10 +173,10 @@ var Telas = (function () {
 
   // Botão de filtro. O número é o tamanho da lista que o filtro mostra, e
   // aria-pressed diz ao leitor de tela qual está ligado.
-  function chip(acao, filtro, lista, atual) {
+  function chip(acao, filtro, lista, atual, perfil) {
     return `
       <button type="button" class="filtro" id="filtro-${filtro}" data-acao="${acao}" data-filtro="${filtro}" aria-pressed="${atual === filtro}">
-        ${esc(nomeDoFiltro(filtro))} <span>${filtrar(lista, filtro).length}</span>
+        ${esc(nomeDoFiltro(filtro))} <span>${filtrar(lista, filtro, perfil).length}</span>
       </button>`;
   }
 
@@ -191,12 +223,12 @@ var Telas = (function () {
       </div>
       <div class="colunas colunas--pedido">
         <section class="painel" aria-labelledby="titulo-pedido">
-          ${enviada ? confirmacaoDoPedido(enviada) : formularioDoPedido(foto, tela)}
+          ${enviada ? confirmacaoDoPedido(enviada, foto) : formularioDoPedido(foto, tela)}
         </section>
         <section class="painel" aria-labelledby="titulo-minhas">
           <h2 id="titulo-minhas">Minhas solicitações <span class="contagem">${minhas.length}</span></h2>
           ${minhas.length
-            ? '<ul class="cartoes" role="list">' + minhas.map(cartaoDoComercial).join('') + '</ul>'
+            ? '<ul class="cartoes" role="list">' + minhas.map((s) => cartaoDoComercial(s, foto)).join('') + '</ul>'
             : vazio('Este perfil ainda não abriu nenhuma solicitação.')}
         </section>
       </div>`;
@@ -243,11 +275,25 @@ var Telas = (function () {
           </div>
         </div>
 
+        <div class="previsao-do-pedido" id="previsao-do-pedido" aria-live="polite">${previsaoDoPedido(foto, rascunho)}</div>
+
         <div class="envio">
           <button type="submit" class="botao botao--principal" id="enviar-pedido">Enviar solicitação</button>
           <p>Abre em <strong>${data(foto.dataDaBase)}</strong> como <strong>${esc(tela.perfilComercial)}</strong>.</p>
         </div>
       </form>`;
+  }
+
+  // Muda enquanto a pessoa escolhe prazo e prioridade: app.js troca só este pedaço.
+  function previsaoDoPedido(foto, rascunho) {
+    const p = D.previsaoParaNovo(foto.lista, foto.carga.perfis.riscos, foto.dataDaBase, rascunho);
+    if (!p) return '<p class="dica">Ainda não há pedido concluído na base para prever a resposta.</p>';
+    const depoisDoPrazo = /^\d{4}-\d{2}-\d{2}$/.test(rascunho.prazo_desejado) && p.data > rascunho.prazo_desejado;
+    return `
+      <p><strong>Previsão de resposta: ${data(p.data)}</strong>, em ${plural(p.dias, 'dia', 'dias')}.
+        Vai para ${esc(p.analista)}, que tem ${p.naFrente ? plural(p.naFrente, 'pedido', 'pedidos') + ' na frente' : 'a fila livre'}.</p>
+      <p class="apagado">Conta: ${p.naFrente + 1} × ${decimal(D.tempoMedio(foto.lista))} dias, o tempo médio entre abertura e conclusão na base.</p>
+      ${depoisDoPrazo ? '<p class="dica dica--atencao">O prazo desejado é antes da previsão. Se a data não pode mudar, combine com Riscos pela conversa do pedido.</p>' : ''}`;
   }
 
   // A mesma empresa pode ter vários pedidos, e eles não se misturam. O aviso só
@@ -261,7 +307,7 @@ var Telas = (function () {
         Confira antes de abrir outro.</p>`;
   }
 
-  function confirmacaoDoPedido(s) {
+  function confirmacaoDoPedido(s, foto) {
     return `
       <div class="confirmacao">
         <h2 id="titulo-pedido" tabindex="-1">
@@ -269,10 +315,12 @@ var Telas = (function () {
           <span class="confirmacao__codigo">${esc(s.solicitacao_id)}</span>
         </h2>
         <p>${esc(nomeDaEmpresa(s))}, ${esc(D.rotulo(s.tipo).toLowerCase())}. Entrou na fila de Riscos como <strong>${esc(D.rotulo(s.etapa))}</strong>${s.atrasada ? ', já em atraso: o prazo desejado é anterior à data de abertura' : ''}.</p>
-        <p class="apagado">Daqui em diante é com Riscos. Se faltar documento, o pedido volta para você com o motivo, em "Minhas solicitações".</p>
+        <p class="apagado">Daqui em diante é com ${esc(s.responsavel)}, de Riscos. Se faltar documento, o pedido volta para você com o motivo, em "Minhas solicitações", e você responde pela conversa do pedido.</p>
         <dl class="ficha">
           <div><dt>Aberta em</dt><dd>${data(s.data_abertura)} por ${esc(s.comercial_id)}</dd></div>
           <div><dt>Prazo desejado</dt><dd>${prazo(s)}</dd></div>
+          <div><dt>Analista responsável</dt><dd>${esc(s.responsavel)}</dd></div>
+          <div><dt>Previsão de resposta</dt><dd>${previsao(s, foto)}</dd></div>
           <div><dt>Prioridade</dt><dd>${esc(D.rotulo(s.prioridade))}</dd></div>
           <div class="ficha__larga"><dt>Descrição do crédito</dt><dd>${esc(s.descricao)}</dd></div>
         </dl>
@@ -284,20 +332,22 @@ var Telas = (function () {
   }
 
   // O cartão responde à pergunta do gerente: "o que falta para o meu pedido andar?"
-  function cartaoDoComercial(s) {
+  function cartaoDoComercial(s, foto) {
     let andamento;
     let oQueFazer = '';
     if (s.pendencia) {
       andamento = '<strong>Parado esperando você ' + tempoNaEtapa(s) + '.</strong> Falta: ' + esc(s.pendencia.motivo);
-      oQueFazer = 'Envie o que falta a ' + esc(s.pendencia.riscos_id) + ', que registrou a pendência em ' + data(s.pendencia.desde) +
-        '. O pedido volta a andar quando Riscos registrar que recebeu.';
+      oQueFazer = esc(s.pendencia.riscos_id) + ' registrou a pendência em ' + data(s.pendencia.desde) +
+        '. Envie o documento pela conversa do pedido: ao enviar, ele volta sozinho para Em análise.';
     } else if (s.etapa === 'RECEBIDA') {
-      andamento = 'Na fila de Riscos ' + tempoNaEtapa(s) + '. A análise ainda não começou.';
+      andamento = 'Na fila de ' + esc(s.responsavel) + ' ' + tempoNaEtapa(s) + '. A análise ainda não começou.';
     } else if (s.etapa === 'EM_ANALISE') {
-      andamento = 'Em análise por Riscos ' + tempoNaEtapa(s) + '. Nada pendente com você.';
+      andamento = 'Em análise com ' + esc(s.responsavel) + ' ' + tempoNaEtapa(s) + '. Nada pendente com você.';
     } else {
       andamento = 'Análise concluída em ' + data(s.desde) + '.';
     }
+    const resposta = s.comQuem === 'RISCOS' ? ' · resposta prevista ' + previsao(s, foto) : '';
+    const mensagens = s.mensagens.length ? ' · ' + plural(s.mensagens.length, 'mensagem', 'mensagens') : '';
 
     return `
       <li class="cartao${s.pendencia ? ' cartao--pendente' : ''}">
@@ -307,15 +357,19 @@ var Telas = (function () {
           ${selo(s.etapa)}
         </div>
         <p>${andamento}</p>
+        ${s.pendencia ? listaDeAnexos(s.pendencia.anexos, 'cartao-') : ''}
         ${oQueFazer ? '<p class="apagado">' + oQueFazer + '</p>' : ''}
-        <p class="cartao__base">${esc(D.rotulo(s.tipo))} · prioridade ${esc(D.rotulo(s.prioridade).toLowerCase())} · prazo ${prazo(s)}</p>
-        <button type="button" class="link" id="ver-${esc(s.solicitacao_id)}" data-acao="ver" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">Ver histórico<span class="so-leitor"> de ${esc(s.solicitacao_id)}</span></button>
+        <p class="cartao__base">${esc(D.rotulo(s.tipo))} · prioridade ${esc(D.rotulo(s.prioridade).toLowerCase())} · prazo ${prazo(s)}${resposta}${mensagens}</p>
+        <div class="acoes">
+          ${s.pendencia ? `<button type="button" class="botao botao--principal" id="responder-${esc(s.solicitacao_id)}" data-acao="responder" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">Enviar documentos<span class="so-leitor"> de ${esc(s.solicitacao_id)}</span></button>` : ''}
+          <button type="button" class="link" id="ver-${esc(s.solicitacao_id)}" data-acao="ver" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">Ver histórico e conversa<span class="so-leitor"> de ${esc(s.solicitacao_id)}</span></button>
+        </div>
       </li>`;
   }
 
   // ---------- Riscos ----------
 
-  const filaDoFiltro = (foto, tela) => D.ordenarFila(filtrar(foto.lista, tela.filtroRiscos));
+  const filaDoFiltro = (foto, tela) => D.ordenarFila(filtrar(foto.lista, tela.filtroRiscos, tela.perfilRiscos));
 
   // O pedido que aparece ao lado da fila. Sem um escolhido, é o primeiro do filtro: o mais
   // urgente. A busca não entra nessa escolha, para o pedido não trocar a cada letra digitada.
@@ -325,7 +379,7 @@ var Telas = (function () {
 
   function riscos(foto, tela) {
     const exibida = solicitacaoExibida(foto, tela);
-    const filtros = ['COM_RISCOS'].concat(D.ETAPAS, 'TODAS');
+    const filtros = ['MEUS', 'COM_RISCOS'].concat(D.ETAPAS, 'TODAS');
 
     return `
       <div class="cabecalho">
@@ -338,13 +392,14 @@ var Telas = (function () {
           <label class="rotulo" for="busca">Buscar por código ou empresa</label>
           <input type="search" id="busca" value="${esc(tela.busca)}" autocomplete="off">
           <div class="filtros" role="group" aria-label="Filtrar a fila">
-            ${filtros.map((filtro) => chip('filtrar-riscos', filtro, foto.lista, tela.filtroRiscos)).join('')}
+            ${filtros.map((filtro) => chip('filtrar-riscos', filtro, foto.lista, tela.filtroRiscos, tela.perfilRiscos)).join('')}
           </div>
           <div id="resultado-da-fila">${resultadoDaFila(foto, tela)}</div>
         </section>
         <section class="painel" aria-labelledby="titulo-detalhe">
           ${exibida
-            ? ficha(exibida, foto, 'titulo-detalhe') + formularioDeMudanca(exibida, foto, tela) + historico(exibida)
+            ? ficha(exibida, foto, 'titulo-detalhe') + formularioDeMudanca(exibida, foto, tela) +
+              conversa(exibida, foto, tela, { papel: 'RISCOS', autor: tela.perfilRiscos }) + historico(exibida)
             : '<h2 id="titulo-detalhe" tabindex="-1">Nenhuma solicitação selecionada</h2>' + vazio('Escolha uma solicitação na fila.')}
         </section>
       </div>`;
@@ -368,6 +423,7 @@ var Telas = (function () {
   // Lista vazia nunca é beco sem saída: diz por quê e, se houver busca, oferece a saída.
   function filaVazia(filtro, busca) {
     if (!busca) {
+      if (filtro === 'MEUS') return vazio('Nenhum pedido aberto com este perfil. Pedidos novos chegam aqui sozinhos.');
       return vazio(filtro === 'COM_RISCOS' ? 'Nada com Riscos agora. A fila está em dia.' : 'Nenhuma solicitação nesse filtro.');
     }
     const emTodas = filtro === 'TODAS';
@@ -387,7 +443,7 @@ var Telas = (function () {
         <a class="item" id="item-${esc(s.solicitacao_id)}" href="${rota(s.solicitacao_id)}"${estaExibida ? ' aria-current="true"' : ''}>
           <span class="item__topo"><span class="codigo">${esc(s.solicitacao_id)}</span> ${selo(s.etapa)}</span>
           <span class="item__empresa">${esc(nomeDaEmpresa(s))}</span>
-          <span class="item__base">${esc(D.rotulo(s.tipo))}${s.prioridade === 'ALTA' ? ' · prioridade alta' : ''} · ${prazo(s)}</span>
+          <span class="item__base">${esc(D.rotulo(s.tipo))}${s.prioridade === 'ALTA' ? ' · prioridade alta' : ''} · ${esc(s.responsavel || 'sem analista')} · ${prazo(s)}</span>
         </a>
       </li>`;
   }
@@ -409,6 +465,7 @@ var Telas = (function () {
       ${s.pendencia ? `
         <div class="pendencia">
           <p><strong>Falta:</strong> ${esc(s.pendencia.motivo)}</p>
+          ${listaDeAnexos(s.pendencia.anexos, 'pendencia-')}
           <p>Quem precisa agir: ${esc(s.comercial_id)} (Comercial). Pendência registrada por ${esc(s.pendencia.riscos_id)} em ${data(s.pendencia.desde)}.</p>
         </div>` : ''}
 
@@ -417,6 +474,8 @@ var Telas = (function () {
         <div><dt>Prioridade</dt><dd>${esc(D.rotulo(s.prioridade))}</dd></div>
         <div><dt>Aberta em</dt><dd>${data(s.data_abertura)} por ${esc(s.comercial_id)}</dd></div>
         <div><dt>Prazo desejado</dt><dd>${prazo(s)}</dd></div>
+        <div><dt>Analista responsável</dt><dd>${esc(s.responsavel || 'Sem analista')}</dd></div>
+        <div><dt>Previsão de resposta</dt><dd>${previsao(s, foto)}</dd></div>
         <div class="ficha__larga"><dt>Descrição do crédito</dt><dd>${esc(s.descricao)}</dd></div>
         <div><dt>Com quem está</dt><dd>${esc(comQuemEsta(s))}</dd></div>
         <div><dt>Na etapa</dt><dd>${tempoNaEtapa(s)}</dd></div>
@@ -435,7 +494,7 @@ var Telas = (function () {
     const pedeMotivo = mudanca.etapa === 'AGUARDANDO_DOCUMENTOS';
     const feito = tela.feito && tela.feito.id === s.solicitacao_id ? tela.feito.texto : '';
     const outrasEtapas = D.ETAPAS.filter((etapa) => etapa !== s.etapa);
-    const dicaDaEtapa = s.pendencia ? 'Quando o Comercial enviar o que falta, mova para Em análise.' : '';
+    const dicaDaEtapa = s.pendencia ? 'Quando o Comercial enviar pela conversa, o pedido volta sozinho para Em análise.' : '';
 
     return `
       <form id="form-mudanca" class="mudanca" data-id="${esc(s.solicitacao_id)}" aria-labelledby="titulo-mudanca" novalidate>
@@ -458,11 +517,75 @@ var Telas = (function () {
             </div>` : ''}
         </div>
 
+        ${pedeMotivo ? campoDeAnexos('mudanca-anexos', 'Anexar o que você achou',
+          'Por exemplo, o balanço com os erros marcados. Vai junto com o motivo para a conversa do pedido.', erros.anexos) : ''}
+
         <div class="envio">
           <button type="submit" class="botao botao--principal" id="registrar">Registrar mudança</button>
           <p>Entra no histórico com a data <strong>${data(foto.dataDaBase)}</strong> e o perfil <strong>${esc(tela.perfilRiscos)}</strong>.</p>
         </div>
       </form>`;
+  }
+
+  // Campo de arquivo, igual no formulário de etapa e na conversa. O navegador não deixa
+  // devolver o arquivo escolhido depois de redesenhar, então o erro diz o que escolher de novo.
+  function campoDeAnexos(id, rotulo, dica, erro) {
+    return `
+      <div class="campo${erro ? ' campo--erro' : ''}">
+        <label for="${id}">${rotulo} <span class="marca-campo">(opcional)</span></label>
+        <p class="dica" id="dica-${id}">${dica} PDF, PNG ou JPG, até 1 MB cada.</p>
+        ${erroDoCampo(erro, id)}
+        <input type="file" id="${id}" name="anexos" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"${invalido(erro)}${descritoPor('dica-' + id, erro && 'erro-' + id)}>
+      </div>`;
+  }
+
+  // Conversa interna do pedido, entre Comercial e Riscos. "quem" diz em nome de quem a
+  // pessoa escreve; sem ele (Gestão), a conversa é só leitura.
+  function conversa(s, foto, tela, quem) {
+    const estado = tela.conversa.id === s.solicitacao_id ? tela.conversa : { texto: '', erros: {} };
+    const erros = estado.erros;
+    const feito = tela.conversaFeita && tela.conversaFeita.id === s.solicitacao_id ? tela.conversaFeita.texto : '';
+    const papel = (m) => (m.papel === 'COMERCIAL' ? 'Comercial' : 'Riscos');
+    const marca = (m) => (m.evento_id ? '<span class="ressalva">' + (m.papel === 'COMERCIAL' ? 'devolveu para análise' : 'pediu documentos') + '</span>' : '');
+
+    const mensagens = s.mensagens.slice().reverse().map((m) => `
+      <li class="mensagem mensagem--${m.papel === 'COMERCIAL' ? 'comercial' : 'riscos'}">
+        <p class="mensagem__quem"><strong>${esc(m.autor)}</strong> <span class="apagado">${papel(m)} · ${data(m.data)}</span> ${marca(m)}</p>
+        ${m.texto ? '<p class="mensagem__texto">' + esc(m.texto) + '</p>' : ''}
+        ${listaDeAnexos(m.anexos, 'msg-')}
+      </li>`).join('');
+
+    let escrever = '';
+    if (foto.simulando) {
+      escrever = '<p class="apagado">Simulação de data: só leitura.</p>';
+    } else if (!quem) {
+      escrever = '<p class="apagado">A Gestão acompanha a conversa; quem escreve são o Comercial e Riscos.</p>';
+    } else {
+      const podeDevolver = quem.papel === 'COMERCIAL' && s.etapa === 'AGUARDANDO_DOCUMENTOS';
+      const para = quem.papel === 'RISCOS' ? esc(s.comercial_id) + ' (Comercial)' : esc(s.responsavel || 'Riscos') + ' (Riscos)';
+      escrever = `
+        <form id="form-conversa" class="conversa__form" data-id="${esc(s.solicitacao_id)}" data-papel="${quem.papel}" data-autor="${esc(quem.autor)}" aria-label="Escrever na conversa" novalidate>
+          ${feito ? '<p class="feito" id="feito-conversa" tabindex="-1">' + esc(feito) + '</p>' : ''}
+          ${erroDoCampo(erros.solicitacao_id, 'conversa-pedido')}
+          <div class="campo${erros.texto ? ' campo--erro' : ''}">
+            <label for="conversa-texto">Mensagem para ${para}</label>
+            ${erroDoCampo(erros.texto, 'conversa-texto')}
+            <textarea id="conversa-texto" name="texto" rows="2" maxlength="1000"${invalido(erros.texto)}${descritoPor(erros.texto && 'erro-conversa-texto')}>${esc(estado.texto)}</textarea>
+          </div>
+          ${campoDeAnexos('conversa-anexos', 'Anexos', podeDevolver ? 'O documento que faltava.' : 'Fica guardado neste navegador.', erros.anexos)}
+          <div class="envio">
+            ${podeDevolver ? '<button type="submit" class="botao botao--principal" id="devolver" name="acao" value="devolver">Enviar documentos e devolver para análise</button>' : ''}
+            <button type="submit" class="botao${podeDevolver ? '' : ' botao--principal'}" id="enviar-mensagem" name="acao" value="mensagem">Enviar mensagem</button>
+          </div>
+        </form>`;
+    }
+
+    return `
+      <section class="conversa" aria-labelledby="titulo-conversa">
+        <h3 id="titulo-conversa">Conversa <span class="contagem">${s.mensagens.length}</span></h3>
+        ${escrever}
+        ${s.mensagens.length ? '<ol class="mensagens" role="list" aria-label="Mensagens, da mais recente para a mais antiga">' + mensagens + '</ol>' : vazio('Nenhuma mensagem ainda.')}
+      </section>`;
   }
 
   // Mais recente em cima, com a abertura do pedido embaixo. "Etapa atual" marca o evento que
@@ -484,7 +607,7 @@ var Telas = (function () {
             ${e.motivo ? '<span class="historico__motivo">' + esc(e.motivo) + '</span>' : ''}
             ${e.aplicado ? '' : '<span class="ressalva">' + PORQUE_NAO_VALE[e.porque] + '</span>'}
           </span>
-          <span class="historico__quem">${esc(e.riscos_id)} · ${esc(e.evento_id)}</span>
+          <span class="historico__quem">${e.comercial_id ? esc(e.comercial_id) + ' (Comercial)' : esc(e.riscos_id)} · ${esc(e.evento_id)}</span>
         </li>`;
     });
 
@@ -504,6 +627,7 @@ var Telas = (function () {
   function gestao(foto, tela) {
     const i = foto.indicadores;
     const lista = D.ordenarFila(filtrar(foto.lista, tela.filtroGestao));
+    const media = D.tempoMedio(foto.lista);
     const atraso = i.atrasoPorResponsavel;
     const filtros = ['TODAS'].concat(D.ETAPAS);
 
@@ -531,6 +655,25 @@ var Telas = (function () {
           i.emAtraso ? atraso.RISCOS + ' com Riscos · ' + atraso.COMERCIAL + ' com o Comercial' : 'nenhuma passou do prazo')}
       </div>
 
+      <section class="painel" aria-labelledby="titulo-analistas">
+        <h2 id="titulo-analistas">Por analista</h2>
+        <p class="apagado">Pedido novo vai sozinho para quem tem menos pedidos com Riscos. ${media === null
+          ? 'Ainda não há pedido concluído para calcular o tempo médio.'
+          : 'Tempo médio da abertura à conclusão: ' + decimal(media) + ' dias.'} Clique num analista para ver os pedidos dele.</p>
+        <div class="analistas" role="group" aria-label="Filtrar por analista">
+          ${D.porAnalista(foto.lista, foto.carga.perfis.riscos).map((a) => `
+            <button type="button" class="analista" id="analista-${esc(a.analista)}" data-acao="filtrar-gestao" data-filtro="${PREFIXO_ANALISTA}${esc(a.analista)}" aria-pressed="${tela.filtroGestao === PREFIXO_ANALISTA + a.analista}">
+              <span class="analista__nome">${esc(a.analista)}</span>
+              <span class="analista__numeros">
+                <span><strong>${a.comRiscos}</strong> na fila</span>
+                <span><strong>${a.esperandoComercial}</strong> esperando o Comercial</span>
+                <span${a.emAtraso ? ' class="analista__atraso"' : ''}><strong>${a.emAtraso}</strong> em atraso</span>
+                <span><strong>${a.concluidas}</strong> concluídas</span>
+              </span>
+            </button>`).join('')}
+        </div>
+      </section>
+
       <section class="painel" aria-labelledby="titulo-lista">
         <div class="lista__topo">
           <h2 id="titulo-lista">Solicitações</h2>
@@ -550,6 +693,7 @@ var Telas = (function () {
                   <th scope="col">Empresa</th>
                   <th scope="col">Etapa</th>
                   <th scope="col">Com quem está</th>
+                  <th scope="col">Analista</th>
                   <th scope="col">Na etapa</th>
                   <th scope="col">Prazo desejado</th>
                   <th scope="col">Tipo</th>
@@ -569,6 +713,7 @@ var Telas = (function () {
         <td>${esc(nomeDaEmpresa(s))}</td>
         <td>${selo(s.etapa)}</td>
         <td>${esc(comQuemEsta(s))}</td>
+        <td>${esc(s.responsavel || '')}</td>
         <td>${tempoNaEtapa(s)}</td>
         <td>${prazo(s)}</td>
         <td>${esc(D.rotulo(s.tipo))}</td>
@@ -634,6 +779,7 @@ var Telas = (function () {
     const criados = [];
     if (foto.registros.solicitacoes.length) criados.push(plural(foto.registros.solicitacoes.length, 'pedido', 'pedidos'));
     if (foto.registros.eventos.length) criados.push(plural(foto.registros.eventos.length, 'evento', 'eventos'));
+    if (foto.registros.mensagens.length) criados.push(plural(foto.registros.mensagens.length, 'mensagem', 'mensagens'));
 
     let acoes;
     if (tela.dialogo.confirmar) {
@@ -691,9 +837,14 @@ var Telas = (function () {
           <div class="acoes"><button type="button" class="botao" id="fechar-dialogo" data-acao="fechar-dialogo">Fechar</button></div>
         </div>`;
     }
+    // No Comercial, o dono do pedido escreve em nome do perfil; na Gestão, só lê.
+    const quem = tela.area === 'comercial' && s.comercial_id === tela.perfilComercial
+      ? { papel: 'COMERCIAL', autor: tela.perfilComercial }
+      : null;
     return `
       <div class="dialogo__dentro dialogo__dentro--largo">
         ${ficha(s, foto, 'titulo-dialogo')}
+        ${conversa(s, foto, tela, quem)}
         ${historico(s)}
         <div class="acoes">
           <a class="botao" id="abrir-em-riscos" href="${rota(s.solicitacao_id)}">Abrir em Riscos</a>
@@ -706,6 +857,7 @@ var Telas = (function () {
     comercial,
     riscos,
     resultadoDaFila,
+    previsaoDoPedido,
     gestao,
     relogio,
     faixaDeSimulacao,

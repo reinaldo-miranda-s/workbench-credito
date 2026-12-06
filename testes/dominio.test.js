@@ -335,7 +335,7 @@ describe('Novo pedido', () => {
     assert.deepEqual(solicitacao, {
       solicitacao_id: 'SOL-013', empresa_id: 'EMP-001', tipo: 'REVISAO',
       descricao: 'Revisão do limite de capital de giro', prioridade: 'ALTA',
-      data_abertura: '2026-12-01', prazo_desejado: '2026-12-05', comercial_id: 'COM-02',
+      data_abertura: '2026-12-01', prazo_desejado: '2026-12-05', comercial_id: 'COM-02', riscos_id: 'RIS-02',
     });
     assert.equal(pedido('SOL-013', registros).etapa, 'RECEBIDA');
   });
@@ -529,5 +529,228 @@ describe('Datas', () => {
   test('data aparece como dia/mês/ano, sem voltar um dia por causa do fuso', () => {
     assert.equal(D.formatarData('2026-12-01'), '01/12/2026');
     assert.equal(D.formatarData('2026-11-25T09:00'), '25/11/2026 09:00');
+  });
+});
+
+// ---------- Responsável, previsão e conversa ----------
+// Contas feitas à mão sobre a carga em 01/12/2026:
+// - responsável é quem registrou o último evento que vale. RIS-01 tem SOL-001, SOL-002,
+//   SOL-006 e SOL-010 com Riscos; RIS-02 tem SOL-005 e SOL-009 com Riscos e SOL-003,
+//   SOL-007 e SOL-011 esperando o Comercial.
+// - tempo médio: SOL-004, SOL-008 e SOL-012 abriram em 23/11 e concluíram em 25/11, 2 dias.
+
+const ANALISTAS = ['RIS-01', 'RIS-02'];
+const pdf = (nome = 'balanco-2025.pdf', tamanho = 20000) => ({ nome, tipo: 'application/pdf', tamanho });
+function falar(registros, dados, referencia = REF) {
+  const resultado = D.registrarMensagem({ texto: '', anexos: [], devolver: false, ...dados }, contexto(registros, referencia));
+  if (resultado.mensagem) {
+    registros.mensagens = (registros.mensagens || []).concat(resultado.mensagem);
+    if (resultado.evento) registros.eventos.push(resultado.evento);
+  }
+  return resultado;
+}
+
+describe('Responsável por analista', () => {
+  test('o responsável é quem registrou o último evento que vale', () => {
+    const resp = Object.fromEntries(situacao().map((s) => [s.solicitacao_id, s.responsavel]));
+    assert.deepEqual(resp, {
+      'SOL-001': 'RIS-01', 'SOL-002': 'RIS-01', 'SOL-003': 'RIS-02', 'SOL-004': 'RIS-01',
+      'SOL-005': 'RIS-02', 'SOL-006': 'RIS-01', 'SOL-007': 'RIS-02', 'SOL-008': 'RIS-01',
+      'SOL-009': 'RIS-02', 'SOL-010': 'RIS-01', 'SOL-011': 'RIS-02', 'SOL-012': 'RIS-01',
+    });
+  });
+
+  test('o pedido novo vai para o analista com menos pedidos com Riscos: RIS-02, que tem 2 contra 4', () => {
+    assert.equal(D.distribuir(situacao(), ANALISTAS), 'RIS-02');
+    const registros = semRegistros();
+    const { solicitacao } = abrir(registros);
+    assert.equal(solicitacao.riscos_id, 'RIS-02');
+    assert.equal(pedido('SOL-013', registros).responsavel, 'RIS-02');
+  });
+
+  test('pedido esperando o Comercial não pesa na distribuição', () => {
+    // RIS-02 tem 3 esperando o Comercial e ainda assim recebe.
+    const ris02 = D.porAnalista(situacao(), ANALISTAS).find((a) => a.analista === 'RIS-02');
+    assert.equal(ris02.esperandoComercial, 3);
+    assert.equal(D.distribuir(situacao(), ANALISTAS), 'RIS-02');
+  });
+
+  test('a distribuição se equilibra: com 4 a 4, o empate vai para o primeiro da lista', () => {
+    const registros = semRegistros();
+    abrir(registros);
+    abrir(registros);
+    assert.equal(pedido('SOL-014', registros).responsavel, 'RIS-02');
+    assert.equal(D.distribuir(situacao(registros), ANALISTAS), 'RIS-01');
+  });
+
+  test('quem registra uma mudança assume o pedido', () => {
+    const registros = semRegistros();
+    mudar(registros, { solicitacao_id: 'SOL-009', etapa: 'EM_ANALISE', riscos_id: 'RIS-01' });
+    assert.equal(pedido('SOL-009', registros).responsavel, 'RIS-01');
+  });
+
+  test('visão por analista na Gestão', () => {
+    assert.deepEqual(D.porAnalista(situacao(), ANALISTAS), [
+      { analista: 'RIS-01', comRiscos: 4, esperandoComercial: 0, emAtraso: 2, concluidas: 3 },
+      { analista: 'RIS-02', comRiscos: 2, esperandoComercial: 3, emAtraso: 2, concluidas: 0 },
+    ]);
+  });
+});
+
+describe('Previsão de resposta', () => {
+  test('o tempo médio vem dos pedidos concluídos da base: 2 dias', () => {
+    assert.equal(D.tempoMedio(situacao()), 2);
+  });
+
+  test('sem pedido concluído não há tempo médio, e a previsão fica em branco', () => {
+    const lista = situacao().filter((s) => s.aberta);
+    assert.equal(D.tempoMedio(lista), null);
+    assert.deepEqual(D.previsoes(lista, REF), {});
+    assert.equal(D.previsaoParaNovo(lista, ANALISTAS, REF, { prazo_desejado: '', prioridade: 'NORMAL' }), null);
+  });
+
+  test('cada pedido com Riscos espera os que estão na frente na fila do mesmo analista', () => {
+    const p = D.previsoes(situacao(), REF);
+    // RIS-01: SOL-001, SOL-002, SOL-010, SOL-006. RIS-02: SOL-009, SOL-005.
+    assert.deepEqual(
+      Object.fromEntries(Object.entries(p).map(([id, v]) => [id, [v.naFrente, v.dias, v.data]])),
+      {
+        'SOL-001': [0, 2, '2026-12-03'], 'SOL-002': [1, 4, '2026-12-05'],
+        'SOL-010': [2, 6, '2026-12-07'], 'SOL-006': [3, 8, '2026-12-09'],
+        'SOL-009': [0, 2, '2026-12-03'], 'SOL-005': [1, 4, '2026-12-05'],
+      },
+    );
+  });
+
+  test('pedido esperando o Comercial ou concluído não tem previsão', () => {
+    const p = D.previsoes(situacao(), REF);
+    for (const id of ['SOL-003', 'SOL-007', 'SOL-011', 'SOL-004']) assert.equal(p[id], undefined);
+  });
+
+  test('previsão do pedido novo: vai para RIS-02, atrás de 2, sai em 6 dias', () => {
+    assert.deepEqual(
+      D.previsaoParaNovo(situacao(), ANALISTAS, REF, { prazo_desejado: '2026-12-05', prioridade: 'ALTA' }),
+      { analista: 'RIS-02', naFrente: 2, dias: 6, data: '2026-12-07' },
+    );
+  });
+
+  test('prazo mais curto passa na frente e a previsão do pedido novo encurta', () => {
+    assert.deepEqual(
+      D.previsaoParaNovo(situacao(), ANALISTAS, REF, { prazo_desejado: '2026-12-01', prioridade: 'ALTA' }),
+      { analista: 'RIS-02', naFrente: 1, dias: 4, data: '2026-12-05' },
+    );
+  });
+
+  test('sem prazo informado, o pedido novo entra no fim da fila', () => {
+    assert.equal(D.previsaoParaNovo(situacao(), ANALISTAS, REF, { prazo_desejado: '', prioridade: 'NORMAL' }).naFrente, 2);
+  });
+});
+
+describe('Conversa e anexos', () => {
+  test('Riscos escreve na conversa e a mensagem aparece no pedido', () => {
+    const registros = semRegistros();
+    const { mensagem } = falar(registros, { solicitacao_id: 'SOL-001', autor: 'RIS-01', papel: 'RISCOS', texto: ' Conferindo o balanço ' });
+    assert.deepEqual(mensagem, {
+      mensagem_id: 'MSG-001', solicitacao_id: 'SOL-001', data: '2026-12-01', autor: 'RIS-01', papel: 'RISCOS',
+      texto: 'Conferindo o balanço', anexos: [], evento_id: '',
+    });
+    assert.deepEqual(pedido('SOL-001', registros).mensagens.map((m) => m.mensagem_id), ['MSG-001']);
+  });
+
+  test('mensagem vazia e sem anexo é recusada', () => {
+    const r = falar(semRegistros(), { solicitacao_id: 'SOL-001', autor: 'RIS-01', papel: 'RISCOS', texto: '  ' });
+    assert.deepEqual(Object.keys(r.erros), ['texto']);
+  });
+
+  test('anexo acima de 1 MB ou fora de PDF, PNG e JPG é recusado', () => {
+    const grande = falar(semRegistros(), { solicitacao_id: 'SOL-001', autor: 'RIS-01', papel: 'RISCOS', anexos: [pdf('a.pdf', 1024 * 1024 + 1)] });
+    assert.match(grande.erros.anexos, /a\.pdf passa de 1 MB/);
+    const tipo = falar(semRegistros(), { solicitacao_id: 'SOL-001', autor: 'RIS-01', papel: 'RISCOS', anexos: [{ nome: 'a.exe', tipo: 'application/x-msdownload', tamanho: 10 }] });
+    assert.match(tipo.erros.anexos, /PDF, PNG ou JPG/);
+    assert.ok(falar(semRegistros(), { solicitacao_id: 'SOL-001', autor: 'RIS-01', papel: 'RISCOS', anexos: [pdf('a.pdf', 1024 * 1024)] }).mensagem);
+  });
+
+  test('cada anexo ganha um identificador próprio, que não se repete entre mensagens', () => {
+    const registros = semRegistros();
+    falar(registros, { solicitacao_id: 'SOL-001', autor: 'RIS-01', papel: 'RISCOS', anexos: [pdf('a.pdf'), pdf('b.pdf')] });
+    const { mensagem } = falar(registros, { solicitacao_id: 'SOL-002', autor: 'RIS-01', papel: 'RISCOS', anexos: [pdf('c.pdf')] });
+    assert.deepEqual(registros.mensagens.flatMap((m) => m.anexos.map((a) => a.anexo_id)), ['ANX-001', 'ANX-002', 'ANX-003']);
+    assert.equal(mensagem.mensagem_id, 'MSG-002');
+  });
+
+  test('a pendência com anexo de Riscos vira mensagem ligada ao evento', () => {
+    const registros = semRegistros();
+    const r = D.registrarEtapa(
+      { solicitacao_id: 'SOL-001', etapa: 'AGUARDANDO_DOCUMENTOS', motivo: 'Balanço com erro na DRE', riscos_id: 'RIS-01', anexos: [pdf('erros-dre.pdf')] },
+      contexto(registros),
+    );
+    assert.equal(r.mensagem.evento_id, r.evento.evento_id);
+    assert.equal(r.mensagem.texto, 'Balanço com erro na DRE');
+    registros.eventos.push(r.evento);
+    registros.mensagens = [r.mensagem];
+    assert.deepEqual(pedido('SOL-001', registros).pendencia.anexos.map((a) => a.nome), ['erros-dre.pdf']);
+  });
+
+  test('a pendência sem anexo também entra na conversa, e mudança para outra etapa não', () => {
+    const registros = semRegistros();
+    const comMotivo = D.registrarEtapa({ solicitacao_id: 'SOL-001', etapa: 'AGUARDANDO_DOCUMENTOS', motivo: 'Falta o balanço', riscos_id: 'RIS-01' }, contexto(registros));
+    assert.equal(comMotivo.mensagem.texto, 'Falta o balanço');
+    const outra = D.registrarEtapa({ solicitacao_id: 'SOL-009', etapa: 'EM_ANALISE', motivo: '', riscos_id: 'RIS-02' }, contexto(registros));
+    assert.equal(outra.mensagem, undefined);
+  });
+
+  test('anexo inválido na pendência também é recusado', () => {
+    const r = D.registrarEtapa(
+      { solicitacao_id: 'SOL-001', etapa: 'AGUARDANDO_DOCUMENTOS', motivo: 'x', riscos_id: 'RIS-01', anexos: [pdf('g.pdf', 2 * 1024 * 1024)] },
+      contexto(semRegistros()),
+    );
+    assert.ok(r.erros.anexos);
+  });
+
+  test('o Comercial envia os documentos e o pedido volta sozinho para Em análise, com o mesmo analista', () => {
+    const registros = semRegistros();
+    const r = falar(registros, { solicitacao_id: 'SOL-007', autor: 'COM-02', papel: 'COMERCIAL', texto: 'Segue o balanço', anexos: [pdf()], devolver: true });
+    assert.deepEqual(r.evento, {
+      evento_id: 'EVT-016', solicitacao_id: 'SOL-007', data_evento: '2026-12-01', etapa: 'EM_ANALISE',
+      motivo: 'Documentos enviados pelo Comercial: balanco-2025.pdf', situacao_evento: 'VIGENTE',
+      riscos_id: 'RIS-02', comercial_id: 'COM-02',
+    });
+    assert.equal(r.mensagem.evento_id, 'EVT-016');
+    const sol007 = pedido('SOL-007', registros);
+    assert.equal(sol007.etapa, 'EM_ANALISE');
+    assert.equal(sol007.responsavel, 'RIS-02');
+    assert.equal(indicadores(registros).aguardandoDocumentos, 2);
+  });
+
+  test('devolver para análise exige ao menos um anexo', () => {
+    const r = falar(semRegistros(), { solicitacao_id: 'SOL-007', autor: 'COM-02', papel: 'COMERCIAL', texto: 'Já mandei por e-mail', devolver: true });
+    assert.deepEqual(Object.keys(r.erros), ['anexos']);
+  });
+
+  test('só pedido aguardando documentos pode ser devolvido, e só pelo Comercial', () => {
+    const fora = falar(semRegistros(), { solicitacao_id: 'SOL-001', autor: 'COM-02', papel: 'COMERCIAL', anexos: [pdf()], devolver: true });
+    assert.match(fora.erros.solicitacao_id, /não está aguardando documentos/);
+    const riscos = falar(semRegistros(), { solicitacao_id: 'SOL-007', autor: 'RIS-02', papel: 'RISCOS', anexos: [pdf()], devolver: true });
+    assert.ok(riscos.erros.solicitacao_id);
+  });
+
+  test('o Comercial pode só perguntar, sem devolver: o pedido continua parado com ele', () => {
+    const registros = semRegistros();
+    const r = falar(registros, { solicitacao_id: 'SOL-007', autor: 'COM-02', papel: 'COMERCIAL', texto: 'Vale o balancete de outubro?' });
+    assert.equal(r.evento, undefined);
+    assert.equal(pedido('SOL-007', registros).etapa, 'AGUARDANDO_DOCUMENTOS');
+  });
+
+  test('mensagem posterior à data de referência ainda não aparece', () => {
+    const registros = semRegistros();
+    falar(registros, { solicitacao_id: 'SOL-001', autor: 'RIS-01', papel: 'RISCOS', texto: 'oi' });
+    assert.equal(pedido('SOL-001', registros).mensagens.length, 1);
+    registros.mensagens[0].data = '2026-12-05';
+    assert.equal(pedido('SOL-001', registros).mensagens.length, 0);
+  });
+
+  test('pedido inexistente é recusado', () => {
+    const r = falar(semRegistros(), { solicitacao_id: 'SOL-999', autor: 'RIS-01', papel: 'RISCOS', texto: 'oi' });
+    assert.ok(r.erros.solicitacao_id);
   });
 });

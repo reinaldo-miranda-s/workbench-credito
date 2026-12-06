@@ -30,6 +30,7 @@
 
   const RASCUNHO_VAZIO = { empresa_id: '', tipo: '', descricao: '', prioridade: 'NORMAL', prazo_desejado: '' };
   const MUDANCA_VAZIA = { id: null, etapa: '', motivo: '', erros: {} };
+  const CONVERSA_VAZIA = { id: null, texto: '', erros: {} };
   const preferencias = armazenamento.preferencias.ler();
   const umDe = (valor, opcoes) => (opcoes.includes(valor) ? valor : opcoes[0]);
 
@@ -43,10 +44,12 @@
     rascunho: Object.assign({}, RASCUNHO_VAZIO, preferencias.rascunho), // formulário de pedido
     erros: {},               // erros do último envio do pedido, um por campo
     enviada: null,           // código do pedido que acabou de ser enviado
-    filtroRiscos: 'COM_RISCOS',
+    filtroRiscos: 'MEUS',    // a fila do analista do perfil
     busca: '',
     mudanca: MUDANCA_VAZIA,  // formulário de etapa; "id" diz a qual pedido ele pertence
     feito: null,             // confirmação da última mudança de etapa: { id, texto }
+    conversa: CONVERSA_VAZIA, // o que foi digitado na conversa e o erro do último envio
+    conversaFeita: null,     // confirmação da última mensagem: { id, texto }
     filtroGestao: 'TODAS',
     dialogo: null,           // janela aberta: { tipo, id, erro, dia, confirmar, feito, voltarPara }
     tema: ['claro', 'escuro'].includes(preferencias.tema) ? preferencias.tema : null, // null: segue o sistema
@@ -62,6 +65,7 @@
       registros,
       lista,
       indicadores: D.calcularIndicadores(lista),
+      previsoes: D.previsoes(lista, referencia),
       dataDaBase: DATA_DA_BASE,
       referencia,
       simulando: tela.dataSimulada !== null,
@@ -175,6 +179,9 @@
     const voltarPara = tela.dialogo.voltarPara;
     tela.dialogo = null;
     elDialogo.close();
+    // Fechado, o conteúdo sai da página: senão os ids dele (ficha, conversa) ficariam
+    // repetidos com os da tela de Riscos.
+    elDialogo.innerHTML = '';
     focar(voltarPara);
   }
 
@@ -234,13 +241,60 @@
     focar('titulo-pedido');
   }
 
-  function registrarMudanca(form) {
+  // ---------- Anexos ----------
+
+  const SEM_ESPACO = 'O navegador ficou sem espaço para guardar o arquivo. Nada foi registrado. ' +
+    'Tente um arquivo menor ou apague os dados criados em "Sobre os dados".';
+
+  // Nome, tipo e tamanho dos arquivos escolhidos: é o que a regra confere.
+  const arquivosDe = (form) => Array.from(form.elements.anexos ? form.elements.anexos.files : []);
+  const descrever = (arquivos) => arquivos.map((f) => ({ nome: f.name, tipo: f.type, tamanho: f.size }));
+
+  // O conteúdo só é lido depois que a regra aceitou os arquivos: um arquivo grande
+  // demais nem chega a ser carregado.
+  function lerConteudo(arquivo) {
+    return new Promise((resolver, recusar) => {
+      const leitor = new FileReader();
+      leitor.onload = () => resolver(leitor.result);
+      leitor.onerror = () => recusar(leitor.error);
+      leitor.readAsDataURL(arquivo);
+    });
+  }
+
+  // Grava o conteúdo de cada anexo da mensagem. Devolve false se faltou espaço.
+  async function guardarAnexos(mensagem, arquivos) {
+    if (!mensagem || !mensagem.anexos.length) return true;
+    const conteudos = await Promise.all(arquivos.map(lerConteudo));
+    const novos = {};
+    mensagem.anexos.forEach((a, n) => { novos[a.anexo_id] = conteudos[n]; });
+    return armazenamento.anexos.gravar(novos);
+  }
+
+  // Evita gravar duas vezes se a pessoa clicar de novo enquanto o arquivo é lido.
+  let gravando = false;
+
+  async function registrarMudanca(form) {
+    if (gravando) return;
     const mudanca = lerMudanca(form);
-    const registros = armazenamento.ler();
-    const resultado = D.registrarEtapa(
-      { solicitacao_id: mudanca.id, etapa: mudanca.etapa, motivo: mudanca.motivo, riscos_id: tela.perfilRiscos },
-      { carga, registros, dataReferencia: DATA_DA_BASE },
-    );
+    const arquivos = arquivosDe(form);
+    const dados = {
+      solicitacao_id: mudanca.id, etapa: mudanca.etapa, motivo: mudanca.motivo,
+      riscos_id: tela.perfilRiscos, anexos: descrever(arquivos),
+    };
+    let registros = armazenamento.ler();
+    let resultado = D.registrarEtapa(dados, { carga, registros, dataReferencia: DATA_DA_BASE });
+
+    if (!resultado.erros) {
+      gravando = true;
+      try {
+        // Lê de novo depois de carregar o arquivo: outra aba pode ter gravado nesse meio-tempo.
+        registros = armazenamento.ler();
+        resultado = D.registrarEtapa(dados, { carga, registros, dataReferencia: DATA_DA_BASE });
+        if (!resultado.erros && !(await guardarAnexos(resultado.mensagem, arquivos))) resultado = { erros: { anexos: SEM_ESPACO } };
+      } finally {
+        gravando = false;
+      }
+    }
 
     // Aqui só um campo pode faltar, então o foco vai direto para ele.
     if (resultado.erros) {
@@ -253,6 +307,7 @@
     }
 
     registros.eventos.push(resultado.evento);
+    if (resultado.mensagem) registros.mensagens.push(resultado.mensagem);
     armazenamento.gravar(registros);
 
     // Mantém este pedido na tela mesmo que ele saia do filtro (ao concluir, por exemplo).
@@ -262,10 +317,62 @@
     tela.mudanca = MUDANCA_VAZIA;
     tela.feito = {
       id: mudanca.id,
-      texto: mudanca.id + ' passou para ' + D.rotulo(resultado.evento.etapa) + '. Registrado como ' + resultado.evento.evento_id + '.',
+      texto: mudanca.id + ' passou para ' + D.rotulo(resultado.evento.etapa) + '. Registrado como ' + resultado.evento.evento_id +
+        (resultado.mensagem && resultado.mensagem.anexos.length
+          ? ', com ' + resultado.mensagem.anexos.length + (resultado.mensagem.anexos.length === 1 ? ' anexo' : ' anexos') : '') + '.',
     };
     desenhar();
     focar('feito');
+  }
+
+  // Mensagem na conversa. O botão usado diz se o Comercial está só escrevendo ou
+  // devolvendo o pedido para análise junto com os documentos.
+  async function enviarMensagem(form, botao) {
+    if (gravando) return;
+    const arquivos = arquivosDe(form);
+    const dados = {
+      solicitacao_id: form.dataset.id,
+      autor: form.dataset.autor,
+      papel: form.dataset.papel,
+      texto: form.elements.texto.value,
+      anexos: descrever(arquivos),
+      devolver: Boolean(botao && botao.value === 'devolver'),
+    };
+    let registros = armazenamento.ler();
+    let resultado = D.registrarMensagem(dados, { carga, registros, dataReferencia: DATA_DA_BASE });
+
+    if (!resultado.erros) {
+      gravando = true;
+      try {
+        registros = armazenamento.ler();
+        resultado = D.registrarMensagem(dados, { carga, registros, dataReferencia: DATA_DA_BASE });
+        if (!resultado.erros && !(await guardarAnexos(resultado.mensagem, arquivos))) resultado = { erros: { anexos: SEM_ESPACO } };
+      } finally {
+        gravando = false;
+      }
+    }
+
+    if (resultado.erros) {
+      tela.conversa = { id: dados.solicitacao_id, texto: dados.texto, erros: resultado.erros };
+      tela.conversaFeita = null;
+      desenhar();
+      focar(resultado.erros.texto ? 'conversa-texto' : 'conversa-anexos');
+      return;
+    }
+
+    registros.mensagens.push(resultado.mensagem);
+    if (resultado.evento) registros.eventos.push(resultado.evento);
+    armazenamento.gravar(registros);
+
+    tela.conversa = CONVERSA_VAZIA;
+    tela.conversaFeita = {
+      id: dados.solicitacao_id,
+      texto: resultado.evento
+        ? 'Documentos enviados. ' + dados.solicitacao_id + ' voltou para Em análise com ' + resultado.evento.riscos_id + '.'
+        : 'Mensagem enviada.',
+    };
+    desenhar();
+    focar('feito-conversa');
   }
 
   function simularData(form) {
@@ -290,6 +397,7 @@
     const form = evento.target;
     if (form.id === 'form-pedido') enviarPedido(form);
     else if (form.id === 'form-mudanca') registrarMudanca(form);
+    else if (form.id === 'form-conversa') enviarMensagem(form, evento.submitter);
     else if (form.id === 'form-data') simularData(form);
   });
 
@@ -325,6 +433,26 @@
     'abrir-data': () => abrirDialogo('data'),
     'abrir-dados': () => abrirDialogo('dados'),
     'ver': (el) => abrirDialogo('consulta', el.dataset.id),
+    // Abre o pedido já no campo da conversa, para o Comercial anexar o que falta.
+    'responder': (el) => {
+      abrirDialogo('consulta', el.dataset.id);
+      focar('conversa-texto');
+    },
+
+    // O arquivo volta do armazenamento e o navegador baixa com o nome original.
+    'baixar-anexo': (el) => {
+      const conteudo = armazenamento.anexos.ler(el.dataset.anexo);
+      if (!conteudo) {
+        anunciar('Este arquivo não está guardado neste navegador.');
+        return;
+      }
+      const link = document.createElement('a');
+      link.href = conteudo;
+      link.download = el.dataset.nome;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    },
     'fechar-dialogo': fecharDialogo,
 
     'voltar-data': () => {
@@ -344,7 +472,7 @@
     // Link do resumo de erros: leva ao campo que precisa de correção.
     'ir-para-campo': (el) => focar(el.dataset.campo),
 
-    'filtrar-riscos': (el) => filtrarPor('filtroRiscos', 'COM_RISCOS', el),
+    'filtrar-riscos': (el) => filtrarPor('filtroRiscos', 'MEUS', el),
     'filtrar-gestao': (el) => filtrarPor('filtroGestao', 'TODAS', el),
 
     'limpar-busca': () => {
@@ -382,6 +510,8 @@
       tela.enviada = null;
       tela.feito = null;
       tela.mudanca = MUDANCA_VAZIA;
+      tela.conversa = CONVERSA_VAZIA;
+      tela.conversaFeita = null;
       // O pedido que estava aberto em Riscos pode ter sido apagado: o endereço volta para a fila.
       tela.selecionada = null;
       if (tela.area === 'riscos') history.replaceState(null, '', '#/riscos');
@@ -410,6 +540,16 @@
       if (campo.name === 'empresa_id') {
         desenhar();
         anunciarTextoDe('dica-empresa');
+      }
+      // Prazo e prioridade mudam a posição na fila: só a previsão é refeita, para não
+      // recriar o campo de data no meio da digitação. A região avisa o leitor de tela sozinha.
+      if (campo.name === 'prazo_desejado' || campo.name === 'prioridade') {
+        document.getElementById('previsao-do-pedido').innerHTML = Telas.previsaoDoPedido(fotografia(), tela.rascunho);
+      }
+    } else if (idDoFormulario === 'form-conversa') {
+      if (campo.name === 'texto') {
+        tela.conversa = { id: campo.form.dataset.id, texto: campo.value, erros: tela.conversa.erros };
+        tela.conversaFeita = null;
       }
     } else if (idDoFormulario === 'form-mudanca') {
       tela.mudanca = lerMudanca(campo.form);
