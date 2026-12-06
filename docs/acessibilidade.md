@@ -6,7 +6,7 @@ As telas foram construídas com a WCAG 2.2, níveis A e AA, como requisito. Este
 
 | Meio | O que cobre |
 |---|---|
-| axe-core, dentro dos testes de interface | 15 estados: as três telas, formulário com erros, aviso de pedidos em aberto, confirmação de pedido, busca sem resultado, pendência sem motivo, mudança registrada, lista filtrada, as três janelas (consulta, dados e data), o pedido de confirmação antes de apagar e a simulação de data. Regras WCAG 2.0, 2.1 e 2.2, níveis A e AA, mais as de boa prática. Nenhuma violação |
+| axe-core, dentro dos testes de interface | 20 estados: as três telas, formulário com erros, aviso de pedidos em aberto, confirmação de pedido, busca sem resultado, pendência sem motivo, mudança registrada, erro de anexo na conversa, o quadro, a janela de mover, a pendência no cartão do Comercial, o envio de documentos, lista filtrada, as três janelas (consulta, dados e data), o pedido de confirmação antes de apagar e a simulação de data. Regras WCAG 2.0, 2.1 e 2.2, níveis A e AA, mais as de boa prática. Nenhuma violação |
 | Teste só com teclado | Abre um pedido, registra uma pendência e confere na Gestão sem usar o mouse, verificando onde o foco está a cada passo |
 | Árvore de acessibilidade do navegador | O que o leitor de tela recebe como "inválido", antes e depois de um envio recusado |
 | Teste em 320 px | As três telas não rolam para os lados, e a ordem do Tab é a ordem da tela |
@@ -39,16 +39,16 @@ Uma ferramenta automática encontra só uma parte dos problemas. O que depende d
 | 2.4.6 Cabeçalhos e rótulos | Os rótulos dizem o que o campo pede, e a dica diz por quê |
 | 2.4.7 Foco visível | Contorno de 2 px em tudo o que recebe foco |
 | 2.4.11 Foco não encoberto | Nada fixo passa por cima do conteúdo. Em tela larga a fila de Riscos fica presa na própria coluna, ao lado do pedido |
-| 2.5.7 Movimentos de arrastar | Nada depende de arrastar |
-| 2.5.8 Tamanho do alvo | Botões, filtros, opções e campos têm 24 px ou mais. Quatro links de texto ficam entre 18,7 e 21 px de altura (o código do pedido na tabela e no aviso da empresa, "Ver histórico" e "Limpar filtro") e passam pela exceção de espaçamento: um círculo de 24 px no centro de cada um não encosta em outro alvo. A menor folga medida foi de 5 px |
+| 2.5.7 Movimentos de arrastar | No quadro de Riscos o cartão pode ser arrastado para outra coluna, mas cada cartão tem o botão "Mover", que abre a mesma escolha de etapa numa janela. O teste do quadro faz a mudança só pelo teclado |
+| 2.5.8 Tamanho do alvo | Botões, filtros, opções e campos têm 24 px ou mais. Cinco links de texto ficam entre 18,7 e 21 px de altura (o código do pedido na tabela e no aviso da empresa, "Ver histórico", "Limpar filtro" e o nome no cartão do quadro, com 19,7 px) e passam pela exceção de espaçamento: um círculo de 24 px no centro de cada um não encosta em outro alvo. A menor folga medida foi de 5 px |
 | 3.1.1 Idioma | `lang="pt-BR"` |
 | 3.2.2 Em entrada | Escolher uma opção não muda de tela nem move o foco. O que muda é o conteúdo abaixo: a lista filtrada, o aviso da empresa ou o campo de motivo, que passa a obrigatório |
 | 3.3.1 e 3.3.3 Erros | Cada erro diz o que falta e como corrigir, em texto, junto do campo e num resumo no topo com atalho para cada campo. O que foi digitado continua no formulário |
 | 3.3.2 Rótulos e instruções | "Todos os campos são obrigatórios" antes do formulário. No andamento, o campo de motivo diz se é obrigatório ou opcional |
 | 3.3.4 Prevenção de erro | Apagar o que foi criado pede confirmação, e o foco começa no botão que não apaga |
 | 3.3.7 Entrada redundante | A empresa é escolhida, não digitada. O rascunho do pedido sobrevive a recarregar a página |
-| 4.1.2 Nome, função, valor | Filtros, indicadores e o botão "Tema escuro" informam se estão ligados (`aria-pressed`). A tela e o pedido atuais são marcados (`aria-current`). Todo campo diz se está inválido, com `aria-invalid` escrito como "true" ou "false": sem o atributo, o navegador anunciava como inválido o campo obrigatório ainda vazio. O erro fica ligado ao campo por `aria-describedby` |
-| 4.1.3 Mensagens de status | Filtrar, buscar, escolher a empresa e simular outra data são anunciados numa região de status, sem mover o foco. Problema para gravar no navegador aparece como alerta, inserido uma vez só, para o leitor de tela não repetir |
+| 4.1.2 Nome, função, valor | Filtros, indicadores, analistas da Gestão, a escolha entre Fila e Quadro e o botão "Tema escuro" informam se estão ligados (`aria-pressed`). O botão "Mover" diz no nome qual pedido move. A tela e o pedido atuais são marcados (`aria-current`). Todo campo diz se está inválido, com `aria-invalid` escrito como "true" ou "false": sem o atributo, o navegador anunciava como inválido o campo obrigatório ainda vazio. O erro fica ligado ao campo por `aria-describedby` |
+| 4.1.3 Mensagens de status | Filtrar, buscar, escolher a empresa, soltar um cartão no quadro e simular outra data são anunciados numa região de status, sem mover o foco. A busca espera a pessoa parar de digitar. A previsão de resposta do formulário é uma região que se anuncia sozinha quando o prazo muda. Problema para gravar no navegador aparece como alerta, inserido uma vez só, para o leitor de tela não repetir |
 
 ## Limites
 

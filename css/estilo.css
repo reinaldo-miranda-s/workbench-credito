@@ -523,6 +523,50 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .lista-simples > li::before { content: ""; position: absolute; left: 0; top: 0.6em; width: 5px; height: 5px; border-radius: 50%; background: var(--tinta-2); }
 .lista-simples ul { margin-top: 4px; display: grid; gap: 2px; color: var(--tinta-2); }
 
+/* ---------- Quadro de Riscos ---------- */
+
+.cabecalho__direita { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; }
+/* Fila | Quadro: o mesmo desenho do controle segmentado, com botões em vez de rádios. */
+.vistas { display: inline-flex; gap: 2px; padding: 3px; background: var(--campo); border: 1px solid transparent; border-radius: 11px; }
+.vista { padding: 5px 14px; border: 1px solid transparent; border-radius: 8px; font-weight: 500; font-size: var(--pequeno); color: var(--tinta-2); background: transparent; }
+.vista:hover { color: var(--tinta); }
+.vista[aria-pressed="true"] { background: var(--segmento); color: var(--tinta); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); }
+
+.quadro__topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
+.quadro__topo p { font-size: var(--pequeno); }
+.quadro { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.coluna {
+  background: var(--superficie); border-radius: var(--raio-cartao); box-shadow: var(--sombra);
+  padding: 14px 12px; min-height: 160px; border-top: 4px solid var(--recebida); outline-offset: 2px;
+}
+.coluna--analise { border-top-color: var(--analise); }
+.coluna--documentos { border-top-color: var(--documentos); }
+.coluna--concluida { border-top-color: var(--concluida); }
+.coluna h2 { font-size: 1rem; margin: 0 4px 10px; }
+/* Onde o cartão vai cair: contorno tracejado, que não depende só de cor. */
+.coluna--alvo { outline: 2px dashed var(--link); }
+.coluna__cartoes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.coluna__vazia { color: var(--tinta-2); font-size: var(--pequeno); margin: 0 4px; }
+.cartao-quadro {
+  display: grid; gap: 3px; justify-items: start; background: var(--dentro);
+  border-radius: 12px; padding: 10px 12px; font-size: var(--pequeno);
+}
+.cartao-quadro[draggable="true"] { cursor: grab; }
+.cartao-quadro--atrasado { box-shadow: inset 3px 0 0 var(--atraso); }
+.cartao-quadro__link { color: var(--tinta); text-decoration: none; }
+.cartao-quadro__link:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.cartao-quadro__link strong { font-weight: 500; }
+.cartao-quadro__base { color: var(--tinta-2); font-size: var(--miudo); }
+.cartao-quadro .botao { padding: 2px 0; font-size: var(--miudo); }
+
+@media (max-width: 1100px) {
+  .quadro { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .quadro { grid-template-columns: minmax(0, 1fr); }
+  .coluna { min-height: 0; }
+}
+
 .rodape { max-width: 1240px; margin: 0 auto; padding: 20px 24px 32px; color: var(--tinta-2); font-size: var(--miudo); }
 
 /* ---------- Telas estreitas e zoom alto ---------- */
@@ -570,7 +614,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
    o foco, para uma coisa não se confundir com a outra. */
 @media (forced-colors: active) {
   /* Campos e botões preenchidos perdem o fundo aqui: a borda volta a desenhar o contorno. */
-  select, textarea, input[type="date"], input[type="search"], .botao, .relogio, .filtro, .atalho, .opcoes, .analista,
+  select, textarea, input[type="date"], input[type="search"], .botao, .relogio, .filtro, .atalho, .opcoes, .analista, .vistas, .vista, .coluna, .cartao-quadro,
   input[type="file"]::file-selector-button { border-color: ButtonText; }
   .analista[aria-pressed="true"] { border: 3px solid Highlight; margin: -2px; }
   /* A borda transparente passaria a aparecer em todos; na cor do fundo ela continua invisível.
@@ -579,7 +623,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
   .item { border-left-color: Canvas; }
   .areas a[aria-current="page"] { border-bottom-color: Highlight; }
   .item[aria-current="true"] { border-left-color: Highlight; }
-  .filtro[aria-pressed="true"], .opcao:has(input:checked), .botao--tema[aria-pressed="true"] { border-color: Highlight; }
+  .filtro[aria-pressed="true"], .opcao:has(input:checked), .botao--tema[aria-pressed="true"], .vista[aria-pressed="true"] { border-color: Highlight; }
+  .coluna--alvo { outline-color: Highlight; }
   /* Sem a sombra, a borda do indicador ligado engrossa para fora, sem mexer no conteúdo. */
   .indicador[aria-pressed="true"] { border: 3px solid Highlight; margin: -2px; }
   /* As marcas de etapa são feitas de cor de fundo, que some aqui. Fica o nome da etapa. */

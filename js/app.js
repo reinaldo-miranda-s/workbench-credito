@@ -45,6 +45,8 @@
     erros: {},               // erros do último envio do pedido, um por campo
     enviada: null,           // código do pedido que acabou de ser enviado
     filtroRiscos: 'MEUS',    // a fila do analista do perfil
+    vistaRiscos: preferencias.vista === 'quadro' ? 'quadro' : 'fila', // fila ou quadro
+    filtroQuadro: 'TODAS',
     busca: '',
     mudanca: MUDANCA_VAZIA,  // formulário de etapa; "id" diz a qual pedido ele pertence
     feito: null,             // confirmação da última mudança de etapa: { id, texto }
@@ -78,6 +80,7 @@
       comercial: tela.perfilComercial,
       riscos: tela.perfilRiscos,
       rascunho: tela.rascunho,
+      vista: tela.vistaRiscos,
     }, mudancas));
   }
 
@@ -320,18 +323,27 @@
     registros.eventos.push(resultado.evento);
     if (resultado.mensagem) registros.mensagens.push(resultado.mensagem);
     armazenamento.gravar(registros);
+    const texto = mudanca.id + ' passou para ' + D.rotulo(resultado.evento.etapa) + '. Registrado como ' + resultado.evento.evento_id +
+      (resultado.mensagem && resultado.mensagem.anexos.length
+        ? ', com ' + resultado.mensagem.anexos.length + (resultado.mensagem.anexos.length === 1 ? ' anexo' : ' anexos') : '') + '.';
+    tela.mudanca = MUDANCA_VAZIA;
+
+    // Veio do quadro: a janela fecha e o foco volta para o cartão, já na coluna nova.
+    if (tela.dialogo && tela.dialogo.tipo === 'mover') {
+      tela.dialogo = null;
+      elDialogo.close();
+      elDialogo.innerHTML = '';
+      desenhar();
+      anunciar(texto);
+      focar('mover-' + mudanca.id);
+      return;
+    }
 
     // Mantém este pedido na tela mesmo que ele saia do filtro (ao concluir, por exemplo).
     // replaceState troca o endereço sem disparar hashchange, que apagaria a confirmação.
     tela.selecionada = mudanca.id;
     history.replaceState(null, '', '#/riscos/' + encodeURIComponent(mudanca.id));
-    tela.mudanca = MUDANCA_VAZIA;
-    tela.feito = {
-      id: mudanca.id,
-      texto: mudanca.id + ' passou para ' + D.rotulo(resultado.evento.etapa) + '. Registrado como ' + resultado.evento.evento_id +
-        (resultado.mensagem && resultado.mensagem.anexos.length
-          ? ', com ' + resultado.mensagem.anexos.length + (resultado.mensagem.anexos.length === 1 ? ' anexo' : ' anexos') : '') + '.',
-    };
+    tela.feito = { id: mudanca.id, texto };
     desenhar();
     focar('feito');
   }
@@ -491,6 +503,22 @@
     'ir-para-campo': (el) => focar(el.dataset.campo),
 
     'filtrar-riscos': (el) => filtrarPor('filtroRiscos', 'MEUS', el),
+
+    // Fila ou quadro: a escolha fica gravada, como o perfil.
+    'trocar-vista': (el) => {
+      tela.vistaRiscos = el.dataset.vista;
+      salvarPreferencias();
+      desenhar();
+    },
+    'filtrar-quadro': (el) => {
+      tela.filtroQuadro = el.dataset.filtro;
+      desenhar();
+    },
+    // O caminho do teclado para o que o arrastar faz.
+    'mover': (el) => {
+      tela.mudanca = MUDANCA_VAZIA;
+      abrirDialogo('mover', el.dataset.id);
+    },
     'filtrar-gestao': (el) => filtrarPor('filtroGestao', 'TODAS', el),
 
     'limpar-busca': () => {
@@ -597,6 +625,66 @@
     }
   });
 
+  // ---------- Arrastar no quadro ----------
+
+  // Soltar numa coluna registra a etapa na hora. Aguardando documentos é a exceção:
+  // sem o motivo o Comercial não sabe o que enviar, então abre a janela pedindo o motivo.
+  function soltarNaColuna(id, etapa) {
+    const s = fotografia().lista.find((x) => x.solicitacao_id === id);
+    if (!s || s.etapa === etapa) return;
+    const botao = document.getElementById('mover-' + id);
+    if (botao) botao.focus(); // é para ele que o foco volta ao fechar a janela
+
+    if (etapa === 'AGUARDANDO_DOCUMENTOS') {
+      abrirDialogo('mover', id);
+      tela.mudanca = { id, etapa, motivo: '', erros: {} };
+      desenhar();
+      focar('mudanca-motivo');
+      return;
+    }
+
+    const registros = armazenamento.ler();
+    const resultado = D.registrarEtapa({ solicitacao_id: id, etapa, motivo: '', riscos_id: tela.perfilRiscos, anexos: [] },
+      { carga, registros, dataReferencia: DATA_DA_BASE });
+    if (resultado.erros) {
+      anunciar(Object.values(resultado.erros)[0]);
+      return;
+    }
+    registros.eventos.push(resultado.evento);
+    armazenamento.gravar(registros);
+    desenhar();
+    anunciar(id + ' passou para ' + D.rotulo(etapa) + '. Registrado como ' + resultado.evento.evento_id + '.');
+    focar('mover-' + id);
+  }
+
+  const colunaDe = (evento) => evento.target.closest && evento.target.closest('.coluna');
+  const marcarAlvo = (alvo) => document.querySelectorAll('.coluna--alvo').forEach((c) => c.classList.toggle('coluna--alvo', c === alvo));
+
+  document.addEventListener('dragstart', (evento) => {
+    const cartao = evento.target.closest && evento.target.closest('.cartao-quadro[draggable="true"]');
+    if (!cartao) return;
+    evento.dataTransfer.setData('text/plain', cartao.dataset.id);
+    evento.dataTransfer.effectAllowed = 'move';
+  });
+  document.addEventListener('dragover', (evento) => {
+    const coluna = colunaDe(evento);
+    if (!coluna || tela.dataSimulada) return;
+    evento.preventDefault();
+    evento.dataTransfer.dropEffect = 'move';
+    if (!coluna.classList.contains('coluna--alvo')) {
+      marcarAlvo(null);
+      coluna.classList.add('coluna--alvo');
+    }
+  });
+  document.addEventListener('dragend', () => marcarAlvo(null));
+  document.addEventListener('drop', (evento) => {
+    const coluna = colunaDe(evento);
+    if (!coluna) return;
+    evento.preventDefault();
+    marcarAlvo(null);
+    soltarNaColuna(evento.dataTransfer.getData('text/plain'), coluna.dataset.etapa);
+  });
+
   // ---------- Navegação ----------
 
   // O endereço guarda a tela e, em Riscos, o pedido aberto: #/riscos/SOL-007.
@@ -605,6 +693,7 @@
     tela.area = AREAS.includes(area) ? area : 'comercial';
     tela.selecionada = null;
     if (tela.area === 'riscos' && codigo) {
+      tela.vistaRiscos = 'fila'; // o pedido aberto aparece na fila, ao lado do detalhe
       try {
         tela.selecionada = D.normalizarId(decodeURIComponent(codigo));
       } catch (erro) {

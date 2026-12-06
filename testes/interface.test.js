@@ -677,6 +677,90 @@ describe('Ajustes da revisão', () => {
   });
 });
 
+describe('Quadro de Riscos', () => {
+  const coluna = (page, etapa) => page.locator('#coluna-' + etapa);
+  const codigosDa = (page, etapa) => coluna(page, etapa).locator('.cartao-quadro .codigo').allInnerTexts();
+
+  test('o quadro mostra as quatro etapas, cada coluna pela ordem de prazo', async () => {
+    const page = await abrir('#/riscos');
+    await page.getByRole('button', { name: 'Quadro' }).click();
+    assert.equal(await page.getByRole('button', { name: 'Quadro' }).getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await textosDe(page.locator('.coluna h2')),
+      ['Recebida 2', 'Em análise 4', 'Aguardando documentos 3', 'Concluída 3']);
+    assert.deepEqual(await codigosDa(page, 'EM_ANALISE'), ['SOL-001', 'SOL-002', 'SOL-010', 'SOL-006']);
+    assert.deepEqual(await codigosDa(page, 'AGUARDANDO_DOCUMENTOS'), ['SOL-007', 'SOL-003', 'SOL-011']);
+    await captura(page, '22-riscos-quadro');
+
+    // "Meus" recorta o quadro para o analista do perfil, com as concluídas dele.
+    await page.locator('#quadro-meus').click();
+    assert.deepEqual(await textosDe(page.locator('.coluna h2')),
+      ['Recebida 0', 'Em análise 4', 'Aguardando documentos 0', 'Concluída 3']);
+
+    // A escolha da vista sobrevive a recarregar.
+    await page.reload();
+    assert.equal(await page.locator('.coluna').count(), 4);
+  });
+
+  test('arrastar um cartão para outra coluna registra a mudança na hora', async () => {
+    const page = await abrir('#/riscos');
+    await page.getByRole('button', { name: 'Quadro' }).click();
+    await page.locator('#cartao-SOL-009').dragTo(coluna(page, 'EM_ANALISE'));
+    assert.ok((await codigosDa(page, 'EM_ANALISE')).includes('SOL-009'));
+    assert.equal(await texto(page.locator('#anuncio')), 'SOL-009 passou para Em análise. Registrado como EVT-016.');
+    const eventos = (await gravado(page)).eventos;
+    assert.deepEqual([eventos[0].etapa, eventos[0].riscos_id], ['EM_ANALISE', 'RIS-01']);
+  });
+
+  test('arrastar para Aguardando documentos pede o motivo antes de registrar', async () => {
+    const page = await abrir('#/riscos');
+    await page.getByRole('button', { name: 'Quadro' }).click();
+    await page.locator('#cartao-SOL-002').dragTo(coluna(page, 'AGUARDANDO_DOCUMENTOS'));
+    assert.equal(await janelaAberta(page), true);
+    await focoChegaEm(page, 'mudanca-motivo');
+    assert.equal(await page.getByRole('radio', { name: 'Aguardando documentos' }).isChecked(), true);
+
+    await page.getByRole('button', { name: 'Registrar mudança' }).click();
+    assert.equal(await texto(page.locator('#erro-motivo')), 'Diga o que falta. Sem o motivo, o Comercial não sabe o que enviar.');
+    assert.equal(await gravado(page), null, 'nada foi gravado');
+
+    await page.locator('#mudanca-motivo').fill('Faturamento dos últimos 12 meses');
+    await page.getByRole('button', { name: 'Registrar mudança' }).click();
+    assert.equal(await janelaAberta(page), false);
+    assert.ok((await codigosDa(page, 'AGUARDANDO_DOCUMENTOS')).includes('SOL-002'));
+    assert.equal(await focoEm(page), 'mover-SOL-002', 'o foco volta para o cartão, já na coluna nova');
+  });
+
+  test('sem arrastar: o botão Mover faz o mesmo pelo teclado', async () => {
+    const page = await abrir('#/riscos');
+    await page.getByRole('button', { name: 'Quadro' }).click();
+    await page.locator('#mover-SOL-006').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await janelaAberta(page), true);
+    assert.equal(await texto(page.locator('#titulo-dialogo')), 'Mover SOL-006');
+    await page.getByRole('radio', { name: 'Concluída' }).check();
+    await page.getByRole('button', { name: 'Registrar mudança' }).click();
+    assert.ok((await codigosDa(page, 'CONCLUIDA')).includes('SOL-006'));
+    assert.equal(await focoEm(page), 'mover-SOL-006');
+  });
+
+  test('clicar no cartão abre o pedido na fila', async () => {
+    const page = await abrir('#/riscos');
+    await page.getByRole('button', { name: 'Quadro' }).click();
+    await page.locator('#cartao-SOL-005 a').click();
+    await focoChegaEm(page, 'titulo-detalhe');
+    assert.match(await texto(page.locator('#titulo-detalhe')), /SOL-005/);
+    assert.equal(await page.getByRole('button', { name: 'Fila' }).getAttribute('aria-pressed'), 'true');
+  });
+
+  test('na simulação de data o quadro é só leitura', async () => {
+    const page = await abrir('#/riscos');
+    await page.getByRole('button', { name: 'Quadro' }).click();
+    await simular(page, '2026-12-03');
+    assert.equal(await page.locator('.cartao-quadro [data-acao="mover"]').count(), 0);
+    assert.equal(await page.locator('.cartao-quadro[draggable="true"]').count(), 0);
+  });
+});
+
 // ---------- Gestão ----------
 
 describe('Gestão', () => {
@@ -1029,6 +1113,12 @@ describe('Acessibilidade', () => {
     await page.getByLabel(/^Anexos/).setInputFiles({ name: 'grande.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(1024 * 1024 + 1) });
     await page.getByRole('button', { name: 'Enviar mensagem' }).click();
     await conferir('Riscos com erro de anexo na conversa');
+    await page.getByRole('button', { name: 'Quadro' }).click();
+    await conferir('Riscos no quadro');
+    await page.locator('#mover-SOL-006').click();
+    await conferir('Diálogo de mover pelo quadro');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Fila' }).click();
 
     await irPara(page, '#/comercial');
     await page.getByLabel('Perfil simulado').selectOption('COM-02');

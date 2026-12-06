@@ -397,15 +397,28 @@ var Telas = (function () {
         <a href="#/riscos">Voltar para a fila</a></p>`;
   }
 
+  // Duas vistas do mesmo trabalho: a fila, por urgência, e o quadro, por etapa.
+  function seletorDeVista(tela) {
+    const botao = (vista, nome) => `<button type="button" class="vista" id="vista-${vista}" data-acao="trocar-vista" data-vista="${vista}" aria-pressed="${tela.vistaRiscos === vista}">${nome}</button>`;
+    return '<div class="vistas" role="group" aria-label="Vista">' + botao('fila', 'Fila') + botao('quadro', 'Quadro') + '</div>';
+  }
+
   function riscos(foto, tela) {
     const exibida = solicitacaoExibida(foto, tela);
     const filtros = ['MEUS', 'COM_RISCOS'].concat(D.ETAPAS, 'TODAS');
-
-    return `
+    const cabecalho = `
       <div class="cabecalho">
         <h1 id="titulo-da-tela" tabindex="-1">Riscos</h1>
-        ${seletorDePerfil('perfil-riscos', foto.carga.perfis.riscos, tela.perfilRiscos)}
-      </div>
+        <div class="cabecalho__direita">
+          ${seletorDeVista(tela)}
+          ${seletorDePerfil('perfil-riscos', foto.carga.perfis.riscos, tela.perfilRiscos)}
+        </div>
+      </div>`;
+
+    if (tela.vistaRiscos === 'quadro') return cabecalho + quadro(foto, tela);
+
+    return `
+      ${cabecalho}
       <div class="colunas colunas--fila">
         <section class="painel painel--fila" id="painel-da-fila" aria-labelledby="titulo-fila">
           <h2 id="titulo-fila">Fila</h2>
@@ -423,6 +436,53 @@ var Telas = (function () {
             : semPedidoAberto(tela)}
         </section>
       </div>`;
+  }
+
+  // Quadro: uma coluna por etapa, cada uma pela ordem de prazo. O cartão é arrastado para
+  // outra coluna ou movido pelo botão Mover, que é o caminho de quem não usa mouse.
+  function quadro(foto, tela) {
+    const doPerfil = filtrar(foto.lista, PREFIXO_ANALISTA + tela.perfilRiscos);
+    const lista = tela.filtroQuadro === 'MEUS' ? doPerfil : foto.lista;
+    const podeMover = !foto.simulando;
+    const recorte = (filtro, nome, quantos) => `
+      <button type="button" class="filtro" id="quadro-${filtro.toLowerCase()}" data-acao="filtrar-quadro" data-filtro="${filtro}" aria-pressed="${tela.filtroQuadro === filtro}">
+        ${nome} <span>${quantos}</span>
+      </button>`;
+
+    return `
+      <div class="quadro__topo">
+        <div class="filtros" role="group" aria-label="Recortar o quadro">
+          ${recorte('TODAS', 'Todas', foto.lista.length)}
+          ${recorte('MEUS', 'Meus', doPerfil.length)}
+        </div>
+        <p class="apagado">${podeMover
+          ? 'Arraste o cartão para outra coluna ou use Mover. Para Aguardando documentos, o motivo é pedido antes.'
+          : 'Simulação de data: só leitura.'}</p>
+      </div>
+      <div class="quadro">
+        ${D.ETAPAS.map((etapa) => {
+          const cartoes = D.ordenarFila(lista.filter((s) => s.etapa === etapa));
+          return `
+            <section class="coluna coluna--${CLASSE_DA_ETAPA[etapa]}" id="coluna-${etapa}" data-etapa="${etapa}" aria-labelledby="titulo-coluna-${etapa}">
+              <h2 id="titulo-coluna-${etapa}">${esc(D.rotulo(etapa))} <span class="contagem">${cartoes.length}</span></h2>
+              ${cartoes.length
+                ? '<ol class="coluna__cartoes" role="list">' + cartoes.map((s) => cartaoDoQuadro(s, foto, podeMover)).join('') + '</ol>'
+                : '<p class="coluna__vazia">Nenhum pedido.</p>'}
+            </section>`;
+        }).join('')}
+      </div>`;
+  }
+
+  function cartaoDoQuadro(s, foto, podeMover) {
+    const id = esc(s.solicitacao_id);
+    return `
+      <li class="cartao-quadro${s.atrasada ? ' cartao-quadro--atrasado' : ''}" id="cartao-${id}" data-id="${id}"${podeMover ? ' draggable="true"' : ''}>
+        <a class="cartao-quadro__link" href="${rota(s.solicitacao_id)}"><span class="codigo">${id}</span> <strong>${esc(nomeDaEmpresa(s))}</strong></a>
+        <span class="cartao-quadro__base">${esc(s.responsavel || 'Sem analista')} · prazo ${prazo(s)}</span>
+        ${s.comQuem === 'RISCOS' ? '<span class="cartao-quadro__base">resposta ' + previsao(s, foto) + '</span>' : ''}
+        ${s.pendencia ? '<span class="cartao-quadro__base">falta: ' + esc(s.pendencia.motivo) + '</span>' : ''}
+        ${podeMover ? `<button type="button" class="botao botao--discreto" id="mover-${id}" data-acao="mover" data-id="${id}" aria-haspopup="dialog">Mover<span class="so-leitor"> ${id}</span></button>` : ''}
+      </li>`;
   }
 
   // A parte da fila que muda enquanto a pessoa digita na busca: a frase do recorte e a lista.
@@ -848,6 +908,19 @@ var Telas = (function () {
       </div>`;
   }
 
+  // Mover pelo quadro: o mesmo formulário de etapa da fila, com as mesmas regras.
+  function dialogoDeMover(foto, tela) {
+    const s = foto.lista.find((x) => x.solicitacao_id === tela.dialogo.id);
+    if (!s) return dialogoDeConsulta(foto, tela);
+    return `
+      <div class="dialogo__dentro">
+        <h2 id="titulo-dialogo" tabindex="-1">Mover ${esc(s.solicitacao_id)}</h2>
+        <p>${esc(nomeDaEmpresa(s))}, hoje em <strong>${esc(D.rotulo(s.etapa))}</strong>.</p>
+        ${formularioDeMudanca(s, foto, tela)}
+        <div class="acoes"><button type="button" class="botao botao--discreto" id="fechar-dialogo" data-acao="fechar-dialogo">Cancelar</button></div>
+      </div>`;
+  }
+
   function dialogoDeConsulta(foto, tela) {
     const s = foto.lista.find((x) => x.solicitacao_id === tela.dialogo.id);
     if (!s) {
@@ -883,6 +956,6 @@ var Telas = (function () {
     relogio,
     faixaDeSimulacao,
     avisoDeArmazenamento,
-    dialogos: { data: dialogoDeData, dados: dialogoDeDados, consulta: dialogoDeConsulta },
+    dialogos: { data: dialogoDeData, dados: dialogoDeDados, consulta: dialogoDeConsulta, mover: dialogoDeMover },
   };
 })();
