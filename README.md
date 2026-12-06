@@ -34,11 +34,11 @@ O pedido chega a Riscos por mensagem e planilha, quase sempre incompleto. O anal
 - **Linha repetida:** fica a primeira. Conteúdo diferente seria avisado em "Sobre os dados".
 - **Aguardando documentos** quer dizer que a vez é do Comercial; por isso o atraso aparece dividido. Quando ele anexa o que faltava, o pedido volta sozinho para Em análise, com o mesmo analista.
 - **Distribuição e previsão:** o pedido novo vai para o analista com menos pedidos com Riscos. A previsão é (pedidos na frente + 1) × o tempo médio dos concluídos da base. É estimativa; o atraso continua contado pelo prazo desejado.
-- **Documentos por tipo** são hipótese (pergunta 4): na abertura, aviso e não exigência. **Prazo que já passou** é aceito, e o pedido nasce em atraso. Mover para a etapa atual não gera evento.
+- **Documentos por tipo**, agrupados pelos 5 Cs do crédito, são hipótese (pergunta 4): na abertura, aviso e não exigência. **Valor e garantia** são campos meus; na carga ficam "Não informado". **Prazo que já passou** é aceito, e o pedido nasce em atraso. Mover para a etapa atual não gera evento.
 
 ## Fluxo
 
-- **Comercial** abre o pedido e pode anexar os documentos que o tipo costuma pedir. Vê a situação dos outros pedidos da empresa (de outro gerente, só a etapa e o analista), o analista e a previsão de resposta. A pendência traz o texto e os anexos de Riscos, e "Enviar documentos" devolve o pedido para a análise.
+- **Comercial** abre o pedido com valor e garantia proposta e pode anexar os documentos que o tipo costuma pedir. Vê a situação dos outros pedidos da empresa (de outro gerente, só a etapa e o analista), o analista e a previsão de resposta. A pendência traz o texto e os anexos de Riscos, e "Enviar documentos" devolve o pedido para a análise.
 - **Riscos** abre na fila do analista do perfil, por prazo, ou no quadro de quatro colunas (arrastar ou Mover; o cartão abre o pedido numa janela). Aguardando documentos pede motivo e aceita anexar o erro encontrado. Cada pedido tem conversa com anexos. O histórico marca o evento que define a etapa e mantém os que não valeram, com a razão.
 - **Gestão** vê abertas, aguardando documentos e em atraso, cada número filtrando a lista que conta, e a carga de cada analista.
 

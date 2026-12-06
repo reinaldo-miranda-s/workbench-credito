@@ -28,10 +28,15 @@
 
   // ---------- Estado da tela ----------
 
-  const RASCUNHO_VAZIO = { empresa_id: '', tipo: '', descricao: '', prioridade: 'NORMAL', prazo_desejado: '' };
+  const RASCUNHO_VAZIO = { empresa_id: '', tipo: '', valor: '', garantias: [], descricao: '', prioridade: 'NORMAL', prazo_desejado: '' };
   const MUDANCA_VAZIA = { id: null, etapa: '', motivo: '', erros: {} };
   const CONVERSA_VAZIA = { id: null, texto: '', erros: {} };
   const preferencias = armazenamento.preferencias.ler();
+  function rascunhoGuardado(guardado) {
+    const r = Object.assign({}, RASCUNHO_VAZIO, guardado);
+    if (!Array.isArray(r.garantias)) r.garantias = [];
+    return r;
+  }
   const umDe = (valor, opcoes) => (opcoes.includes(valor) ? valor : opcoes[0]);
 
   // Só o que é de tela mora aqui. Pedidos e eventos nunca: esses são lidos do armazenamento.
@@ -41,7 +46,7 @@
     dataSimulada: null,      // simulação de outro dia; só leitura e nunca gravada
     perfilComercial: umDe(preferencias.comercial, carga.perfis.comercial),
     perfilRiscos: umDe(preferencias.riscos, carga.perfis.riscos),
-    rascunho: Object.assign({}, RASCUNHO_VAZIO, preferencias.rascunho), // formulário de pedido
+    rascunho: rascunhoGuardado(preferencias.rascunho), // formulário de pedido
     erros: {},               // erros do último envio do pedido, um por campo
     enviada: null,           // código do pedido que acabou de ser enviado
     filtroRiscos: 'MEUS',    // a fila do analista do perfil
@@ -230,10 +235,14 @@
 
   // Lê os campos do formulário pelo atributo name. Rádio sem marcação fica com o valor padrão.
   // Só os campos do padrão: o arquivo escolhido não entra no rascunho nem nas preferências.
+  // Campo que vale uma lista no padrão (garantias) é lido com todas as caixas marcadas.
   function lerFormulario(form, padrao) {
-    const lidos = Object.fromEntries(new FormData(form));
+    const dados = new FormData(form);
     const campos = Object.assign({}, padrao);
-    for (const nome of Object.keys(padrao)) if (typeof lidos[nome] === 'string') campos[nome] = lidos[nome];
+    for (const nome of Object.keys(padrao)) {
+      if (Array.isArray(padrao[nome])) campos[nome] = dados.getAll(nome).filter((v) => typeof v === 'string');
+      else if (typeof dados.get(nome) === 'string') campos[nome] = dados.get(nome);
+    }
     return campos;
   }
 
@@ -619,6 +628,17 @@
 
   let esperaDaBusca = null;
 
+  // Ao sair do campo de valor, o número fica escrito como dinheiro: "1500000" vira "1.500.000,00".
+  document.addEventListener('change', (evento) => {
+    const campo = evento.target;
+    if (campo.id !== 'pedido-valor') return;
+    const valor = D.lerValor(campo.value);
+    if (valor === null) return;
+    campo.value = valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    tela.rascunho = lerFormulario(campo.form, RASCUNHO_VAZIO);
+    salvarPreferencias();
+  });
+
   document.addEventListener('input', (evento) => {
     const campo = evento.target;
     const idDoFormulario = campo.form ? campo.form.id : '';
@@ -628,6 +648,12 @@
     }
 
     if (idDoFormulario === 'form-pedido') {
+      // "Sem garantia" e as garantias se excluem: marcar um desmarca o outro lado.
+      if (campo.name === 'garantias' && campo.checked) {
+        for (const outra of campo.form.querySelectorAll('input[name="garantias"]')) {
+          if (outra !== campo && (campo.value === 'SEM_GARANTIA' || outra.value === 'SEM_GARANTIA')) outra.checked = false;
+        }
+      }
       tela.rascunho = lerFormulario(campo.form, RASCUNHO_VAZIO);
       salvarPreferencias(); // o rascunho sobrevive a um F5: ninguém preenche duas vezes
       // Só o pedaço que muda é refeito: redesenhar o formulário perderia o arquivo escolhido.

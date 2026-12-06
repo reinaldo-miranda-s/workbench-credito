@@ -19,6 +19,31 @@ const original = fs.readFileSync(path.join(RAIZ, DOMINIO), 'utf8');
 // de -> para: o trecho de dominio.js e como ele fica com a regra quebrada.
 const QUEBRAS = [
   {
+    regra: 'Pedido novo sem valor da operação não abre',
+    de: "if (!String(campos.valor == null ? '' : campos.valor).trim()) erros.valor",
+    para: "if (false) erros.valor",
+  },
+  {
+    regra: 'Valor ilegível não abre o pedido',
+    de: "else if (valor === null) erros.valor",
+    para: "else if (false) erros.valor",
+  },
+  {
+    regra: 'Valor acima de R$ 10 bilhões pede conferência',
+    de: "else if (valor > VALOR_MAXIMO)",
+    para: "else if (false)",
+  },
+  {
+    regra: '"Sem garantia" não combina com outra garantia',
+    de: "if (garantias.includes('SEM_GARANTIA') && garantias.length > 1)",
+    para: "if (false)",
+  },
+  {
+    regra: 'Pedido novo precisa de ao menos uma garantia ou "Sem garantia"',
+    de: "if (!garantias.length) return",
+    para: "if (false) return",
+  },
+  {
     regra: 'Prazo igual à referência não é atraso',
     de: 'solicitacao.prazo_desejado < dataReferencia',
     para: 'solicitacao.prazo_desejado <= dataReferencia',

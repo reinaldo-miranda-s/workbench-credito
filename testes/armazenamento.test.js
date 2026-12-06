@@ -79,6 +79,8 @@ describe('Armazenamento', () => {
     ['um pedido com prazo que não é data', { versao: 1, solicitacoes: [{ ...registros.solicitacoes[0], prazo_desejado: 'zzz' }], eventos: [] }],
     ['um evento com data que não é data', { versao: 1, solicitacoes: [], eventos: [{ ...registros.eventos[0], data_evento: 'ontem' }] }],
     ['uma mensagem sem texto', { versao: 1, solicitacoes: [], eventos: [], mensagens: [{ ...registros.mensagens[0], texto: null }] }],
+    ['um pedido com valor em texto', { versao: 1, solicitacoes: [{ ...registros.solicitacoes[0], valor: '1.000' }], eventos: [] }],
+    ['um pedido com garantias fora de lista', { versao: 1, solicitacoes: [{ ...registros.solicitacoes[0], garantias: 'AVAL' }], eventos: [] }],
     ['uma mensagem com anexos fora de lista', { versao: 1, solicitacoes: [], eventos: [], mensagens: [{ ...registros.mensagens[0], anexos: 'x' }] }],
   ];
 

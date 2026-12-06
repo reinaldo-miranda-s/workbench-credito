@@ -9,14 +9,6 @@ var Telas = (function () {
 
   // Atalhos de digitação para a pendência: documentos que costumam faltar numa
   // análise de crédito de empresa. O texto continua livre.
-  const MOTIVOS_FREQUENTES = [
-    'Balanço e DRE do último exercício',
-    'Balancete recente',
-    'Faturamento dos últimos 12 meses',
-    'Contrato social e última alteração',
-    'Relação de endividamento bancário',
-    'Documentos da garantia',
-  ];
 
   const PORQUE_NAO_VALE = {
     CANCELADO: 'Cancelado: não altera a etapa',
@@ -60,6 +52,8 @@ var Telas = (function () {
   const CAMPOS_DO_PEDIDO = [
     { nome: 'empresa_id', id: 'pedido-empresa' },
     { nome: 'tipo', id: 'tipo-' + D.TIPOS[0] },
+    { nome: 'valor', id: 'pedido-valor' },
+    { nome: 'garantias', id: 'garantias-' + D.GARANTIAS[0] },
     { nome: 'descricao', id: 'pedido-descricao' },
     { nome: 'prioridade', id: 'prioridade-' + D.PRIORIDADES[0] },
     { nome: 'prazo_desejado', id: 'pedido-prazo' },
@@ -176,6 +170,28 @@ var Telas = (function () {
       </fieldset>`;
   }
 
+  // Grupo de caixas de marcar (garantias): mais de uma pode valer ao mesmo tempo.
+  function grupoDeCaixas(grupo, legenda, valores, marcados, erro) {
+    return `
+      <fieldset class="campo${erro ? ' campo--erro' : ''}"${descritoPor(erro && 'erro-' + grupo)}>
+        <legend>${legenda}</legend>
+        ${erroDoCampo(erro, grupo)}
+        <div class="caixas">
+          ${valores.map((valor) => `
+            <label class="caixa" for="${grupo}-${valor}">
+              <input type="checkbox" name="${grupo}" id="${grupo}-${valor}" value="${valor}"${invalido(erro)}${marcados.includes(valor) ? ' checked' : ''}>
+              ${esc(D.rotulo(valor))}
+            </label>`).join('')}
+        </div>
+      </fieldset>`;
+  }
+
+  // Valor e garantia: os pedidos da planilha não trazem esses campos.
+  const valorDe = (s) => esc(D.formatarValor(s.valor));
+  const garantiasDe = (s) => (Array.isArray(s.garantias) && s.garantias.length
+    ? esc(s.garantias.map((g) => D.rotulo(g)).join(', ')) : 'Não informada');
+  const valorNaLinha = (s) => (typeof s.valor === 'number' ? ' · ' + valorDe(s) : '');
+
   // Botão de filtro. O número é o tamanho da lista que o filtro mostra, e
   // aria-pressed diz ao leitor de tela qual está ligado.
   function chip(acao, filtro, lista, atual, perfil) {
@@ -269,9 +285,20 @@ var Telas = (function () {
 
         ${grupoDeOpcoes('tipo', 'Tipo', D.TIPOS, rascunho.tipo, erros.tipo, esc(DESCRICAO_DO_TIPO[rascunho.tipo] || ''), true)}
 
+        <div class="${classe('valor')}">
+          <label for="pedido-valor">Valor da operação</label>
+          ${erroDoCampo(erros.valor, 'valor')}
+          <div class="moeda">
+            <span class="moeda__simbolo" aria-hidden="true">R$</span>
+            <input type="text" inputmode="decimal" autocomplete="off" id="pedido-valor" name="valor" value="${esc(rascunho.valor)}" required${invalido(erros.valor)}${descritoPor(erros.valor && 'erro-valor')}>
+          </div>
+        </div>
+
+        ${grupoDeCaixas('garantias', 'Garantia proposta', D.GARANTIAS, rascunho.garantias, erros.garantias)}
+
         <div class="${classe('descricao')}">
           <label for="pedido-descricao">Descrição do crédito</label>
-          <p class="dica" id="dica-descricao">Produto, valor, prazo e garantias.</p>
+          <p class="dica" id="dica-descricao">Produto, prazo da operação e o que mais Riscos precisa saber.</p>
           ${erroDoCampo(erros.descricao, 'descricao')}
           <textarea id="pedido-descricao" name="descricao" rows="3" maxlength="500" required${invalido(erros.descricao)}${descritoPor('dica-descricao', erros.descricao && 'erro-descricao')}>${esc(rascunho.descricao)}</textarea>
         </div>
@@ -325,11 +352,14 @@ var Telas = (function () {
   };
 
   // O que Riscos costuma pedir para o tipo escolhido. Muda junto com o tipo.
+  // Os grupos seguem os 5 Cs do crédito, o mesmo jeito de pensar de quem analisa.
   function documentosNecessarios(tipo) {
-    const lista = D.DOCUMENTOS_POR_TIPO[tipo];
-    if (!lista) return '';
+    const grupos = D.DOCUMENTOS_POR_TIPO[tipo];
+    if (!grupos) return '';
     return '<p class="dica" id="titulo-documentos">Riscos costuma pedir:</p>' +
-      '<ul class="etiquetas" aria-labelledby="titulo-documentos">' + lista.map((d) => '<li>' + esc(d) + '</li>').join('') + '</ul>';
+      '<ul class="por-c" aria-labelledby="titulo-documentos">' + grupos.map((g) => `
+        <li><span class="por-c__nome">${esc(D.rotulo(g.c))}</span>
+          <ul class="etiquetas">${g.itens.map((d) => '<li>' + esc(d) + '</li>').join('')}</ul></li>`).join('') + '</ul>';
   }
 
   // A mesma empresa pode ter vários pedidos, e eles não se misturam. O aviso evita abrir
@@ -377,6 +407,8 @@ var Telas = (function () {
           <div><dt>Analista responsável</dt><dd>${esc(s.responsavel)}</dd></div>
           <div><dt>Previsão de resposta</dt><dd>${previsao(s, foto)}</dd></div>
           <div><dt>Prioridade</dt><dd>${esc(D.rotulo(s.prioridade))}</dd></div>
+          <div><dt>Valor da operação</dt><dd>${valorDe(s)}</dd></div>
+          <div><dt>Garantia proposta</dt><dd>${garantiasDe(s)}</dd></div>
           <div class="ficha__larga"><dt>Descrição do crédito</dt><dd>${esc(s.descricao)}</dd></div>
         </dl>
         <div class="acoes">
@@ -414,7 +446,7 @@ var Telas = (function () {
         <p>${andamento}</p>
         ${s.pendencia ? listaDeAnexos(s.pendencia.anexos, 'cartao-') : ''}
         ${oQueFazer ? '<p class="apagado">' + oQueFazer + '</p>' : ''}
-        <p class="cartao__base">${esc(D.rotulo(s.tipo))} · prioridade ${esc(D.rotulo(s.prioridade).toLowerCase())} · prazo ${prazo(s)}${resposta}${mensagens}</p>
+        <p class="cartao__base">${esc(D.rotulo(s.tipo))}${valorNaLinha(s)} · prioridade ${esc(D.rotulo(s.prioridade).toLowerCase())} · prazo ${prazo(s)}${resposta}${mensagens}</p>
         <div class="acoes">
           ${s.pendencia ? `<button type="button" class="botao botao--principal" id="responder-${esc(s.solicitacao_id)}" data-acao="responder" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">Enviar documentos<span class="so-leitor"> de ${esc(s.solicitacao_id)}</span></button>` : ''}
           <button type="button" class="link" id="ver-${esc(s.solicitacao_id)}" data-acao="ver" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">Ver histórico e conversa<span class="so-leitor"> de ${esc(s.solicitacao_id)}</span></button>
@@ -523,6 +555,7 @@ var Telas = (function () {
     return `
       <li class="cartao-quadro${s.atrasada ? ' cartao-quadro--atrasado' : ''}" id="cartao-${id}" data-id="${id}"${podeMover ? ' draggable="true"' : ''}>
         <a class="cartao-quadro__link" id="abrir-${id}" href="${rota(s.solicitacao_id)}" data-acao="abrir-no-quadro" data-id="${id}" aria-haspopup="dialog"><span class="codigo">${id}</span> <strong>${esc(nomeDaEmpresa(s))}</strong></a>
+        ${typeof s.valor === 'number' ? '<span class="cartao-quadro__base">' + valorDe(s) + '</span>' : ''}
         <span class="cartao-quadro__base">${esc(s.responsavel || 'Sem analista')} · prazo ${prazo(s)}</span>
         ${s.comQuem === 'RISCOS' ? '<span class="cartao-quadro__base">resposta ' + previsao(s, foto) + '</span>' : ''}
         ${s.pendencia ? '<span class="cartao-quadro__base">falta: ' + esc(s.pendencia.motivo) + '</span>' : ''}
@@ -568,7 +601,7 @@ var Telas = (function () {
         <a class="item" id="item-${esc(s.solicitacao_id)}" href="${rota(s.solicitacao_id)}"${estaExibida ? ' aria-current="true"' : ''}>
           <span class="item__topo"><span class="codigo">${esc(s.solicitacao_id)}</span> ${selo(s.etapa)}</span>
           <span class="item__empresa">${esc(nomeDaEmpresa(s))}</span>
-          <span class="item__base">${esc(D.rotulo(s.tipo))}${s.prioridade === 'ALTA' ? ' · prioridade alta' : ''} · ${esc(s.responsavel || 'sem analista')} · ${prazo(s)}</span>
+          <span class="item__base">${esc(D.rotulo(s.tipo))}${valorNaLinha(s)}${s.prioridade === 'ALTA' ? ' · prioridade alta' : ''} · ${esc(s.responsavel || 'sem analista')} · ${prazo(s)}</span>
         </a>
       </li>`;
   }
@@ -601,6 +634,8 @@ var Telas = (function () {
         <div><dt>Prazo desejado</dt><dd>${prazo(s)}</dd></div>
         <div><dt>Analista responsável</dt><dd>${esc(s.responsavel || 'Sem analista')}</dd></div>
         <div><dt>Previsão de resposta</dt><dd>${previsao(s, foto)}</dd></div>
+        <div><dt>Valor da operação</dt><dd>${valorDe(s)}</dd></div>
+        <div><dt>Garantia proposta</dt><dd>${garantiasDe(s)}</dd></div>
         <div class="ficha__larga"><dt>Descrição do crédito</dt><dd>${esc(s.descricao)}</dd></div>
         <div><dt>Com quem está</dt><dd>${esc(comQuemEsta(s))}</dd></div>
         <div><dt>Na etapa</dt><dd>${tempoNaEtapa(s)}</dd></div>
@@ -637,8 +672,8 @@ var Telas = (function () {
           ${erroDoCampo(erros.motivo, 'motivo')}
           <textarea id="mudanca-motivo" name="motivo" rows="2" maxlength="300"${pedeMotivo ? ' required' : ''}${invalido(erros.motivo)}${descritoPor(pedeMotivo && 'dica-motivo', erros.motivo && 'erro-motivo')}>${esc(mudanca.motivo)}</textarea>
           ${pedeMotivo ? `
-            <div class="atalhos" role="group" aria-label="Motivos frequentes">
-              ${MOTIVOS_FREQUENTES.map((texto, n) => `<button type="button" class="atalho" id="motivo-${n}" data-acao="motivo-frequente" data-texto="${esc(texto)}">${esc(texto)}</button>`).join('')}
+            <div class="motivos" role="group" aria-label="Motivos frequentes">
+              ${motivosFrequentes()}
             </div>` : ''}
         </div>
 
@@ -661,6 +696,16 @@ var Telas = (function () {
         ${erroDoCampo(erro, id)}
         ${entradaDeArquivo(id, invalido(erro) + descritoPor('dica-' + id, erro && 'erro-' + id))}
       </div>`;
+  }
+
+  // Atalhos de "O que falta?", nos grupos dos 5 Cs. O número no id segue a lista inteira.
+  function motivosFrequentes() {
+    let n = 0;
+    return D.MOTIVOS_FREQUENTES.map((g) => `
+      <div class="por-c__linha" role="group" aria-labelledby="motivos-${g.c}">
+        <span class="por-c__nome" id="motivos-${g.c}">${esc(D.rotulo(g.c))}</span>
+        <div class="atalhos">${g.itens.map((texto) => `<button type="button" class="atalho" id="motivo-${n++}" data-acao="motivo-frequente" data-texto="${esc(texto)}">${esc(texto)}</button>`).join('')}</div>
+      </div>`).join('');
   }
 
   // O campo de arquivo do navegador some atrás de um botão e de uma linha com os nomes,
@@ -839,6 +884,7 @@ var Telas = (function () {
                   <th scope="col">Na etapa</th>
                   <th scope="col">Prazo desejado</th>
                   <th scope="col">Tipo</th>
+                  <th scope="col" class="numero">Valor</th>
                   <th scope="col">Prioridade</th>
                 </tr>
               </thead>
@@ -859,6 +905,7 @@ var Telas = (function () {
         <td>${tempoNaEtapa(s)}</td>
         <td>${prazo(s)}</td>
         <td>${esc(D.rotulo(s.tipo))}</td>
+        <td class="numero">${typeof s.valor === 'number' ? valorDe(s) : '<span class="apagado" aria-hidden="true">–</span><span class="so-leitor">Não informado</span>'}</td>
         <td>${esc(D.rotulo(s.prioridade))}</td>
       </tr>`;
   }

@@ -95,7 +95,9 @@ const textosDe = (alvo) => alvo.allInnerTexts().then((lista) => lista.map((t) =>
 const PEDIDO = {
   empresa: 'EMP-004',
   tipo: 'Revisão de limite',
-  descricao: 'Capital de giro de R$ 2 milhões, 12 meses, aval dos sócios.',
+  valor: '2.000.000,00',
+  garantias: ['Aval ou fiança dos sócios'],
+  descricao: 'Capital de giro, 12 meses.',
   prioridade: 'Alta',
   prazo: '2026-12-10',
 };
@@ -103,6 +105,8 @@ const PEDIDO = {
 async function enviarPedido(page, pedido = PEDIDO) {
   await page.getByLabel('Empresa', { exact: true }).selectOption(pedido.empresa);
   await page.getByRole('radio', { name: pedido.tipo }).check();
+  await page.getByLabel('Valor da operação').fill(pedido.valor);
+  for (const garantia of pedido.garantias) await page.getByRole('checkbox', { name: garantia }).check();
   await page.getByLabel('Descrição do crédito').fill(pedido.descricao);
   await page.getByRole('radio', { name: pedido.prioridade }).check();
   await page.getByLabel('Prazo desejado').fill(pedido.prazo);
@@ -142,11 +146,13 @@ describe('Entrada pelo Comercial', () => {
     const mensagens = [
       'Escolha a empresa.',
       'Escolha o tipo de solicitação.',
+      'Informe o valor da operação.',
+      'Escolha a garantia proposta, ou "Sem garantia".',
       'Descreva o crédito solicitado.',
       'Informe o prazo desejado.',
     ];
     assert.equal(await focoEm(page), 'resumo-de-erros', 'o foco vai para o resumo dos erros');
-    assert.equal(await texto(page.locator('#titulo-dos-erros')), 'Corrija 4 campos');
+    assert.equal(await texto(page.locator('#titulo-dos-erros')), 'Corrija 6 campos');
     assert.deepEqual(await page.locator('#resumo-de-erros li').allInnerTexts(), mensagens);
     assert.deepEqual(await page.locator('#form-pedido .erro').allInnerTexts(), mensagens);
     assert.equal(await page.locator('#pedido-empresa').getAttribute('aria-invalid'), 'true');
@@ -706,6 +712,64 @@ describe('Ajustes da revisão', () => {
   });
 });
 
+describe('Valor da operação e garantia proposta', () => {
+  test('o valor digitado só com números vira dinheiro ao sair do campo', async () => {
+    const page = await abrir();
+    const valor = page.getByLabel('Valor da operação');
+    await valor.fill('1500000');
+    await valor.blur();
+    assert.equal(await valor.inputValue(), '1.500.000,00');
+    await page.reload();
+    assert.equal(await page.getByLabel('Valor da operação').inputValue(), '1.500.000,00', 'fica no rascunho');
+  });
+
+  test('"Sem garantia" desmarca as garantias, e marcar uma garantia desmarca "Sem garantia"', async () => {
+    const page = await abrir();
+    const aval = page.getByRole('checkbox', { name: 'Aval ou fiança dos sócios' });
+    const imovel = page.getByRole('checkbox', { name: 'Imóvel' });
+    const sem = page.getByRole('checkbox', { name: 'Sem garantia' });
+    await aval.check();
+    await imovel.check();
+    await sem.check();
+    assert.deepEqual([await aval.isChecked(), await imovel.isChecked()], [false, false]);
+    await imovel.check();
+    assert.equal(await sem.isChecked(), false);
+  });
+
+  test('valor e garantia aparecem na confirmação, na ficha de Riscos, no quadro e na Gestão', async () => {
+    const page = await abrir();
+    await enviarPedido(page, { ...PEDIDO, garantias: ['Aval ou fiança dos sócios', 'Recebíveis de cartão'] });
+    await focoChegaEm(page, 'titulo-pedido');
+    const confirmacao = await texto(page.locator('.confirmacao'));
+    assert.match(confirmacao, /Valor da operação R\$\s2\.000\.000,00/);
+    assert.match(confirmacao, /Garantia proposta Aval ou fiança dos sócios, Recebíveis de cartão/);
+
+    await irPara(page, '#/riscos/SOL-013');
+    assert.match(await texto(page.locator('.ficha')), /R\$\s2\.000\.000,00/);
+
+    await irPara(page, '#/gestao');
+    const linha = page.locator('tbody tr', { has: page.locator('th', { hasText: 'SOL-013' }) });
+    assert.match(await texto(linha), /R\$\s2\.000\.000,00/);
+  });
+
+  test('pedido da planilha, que não traz valor nem garantia, diz "Não informado"', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    const ficha = await texto(page.locator('.ficha'));
+    assert.match(ficha, /Valor da operação Não informado/);
+    assert.match(ficha, /Garantia proposta Não informada/);
+  });
+
+  test('os motivos frequentes de pendência vêm agrupados pelos 5 Cs', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    await page.getByRole('radio', { name: 'Aguardando documentos' }).check();
+    for (const c of ['Caráter', 'Capacidade', 'Capital', 'Colateral', 'Condições']) {
+      assert.equal(await page.getByRole('group', { name: c, exact: true }).count(), 1, c);
+    }
+    await page.getByRole('group', { name: 'Caráter', exact: true }).getByRole('button', { name: 'Autorização de consulta ao SCR' }).click();
+    assert.equal(await page.locator('#mudanca-motivo').inputValue(), 'Autorização de consulta ao SCR');
+  });
+});
+
 describe('Documentos na abertura', () => {
   test('o formulário diz os documentos de cada tipo, e o que vai junto entra na conversa do pedido', async () => {
     const page = await abrir();
@@ -713,6 +777,7 @@ describe('Documentos na abertura', () => {
     assert.equal(await texto(docs), '', 'sem tipo, sem lista');
     await page.getByRole('radio', { name: 'Crédito novo' }).check();
     assert.match(await texto(docs), /Contrato social e última alteração/);
+    assert.match(await texto(docs), /Caráter .*Autorização de consulta ao SCR/, 'agrupados pelos 5 Cs');
     await page.getByRole('radio', { name: 'Renovação' }).check();
     assert.match(await texto(docs), /Balanço e DRE do último exercício/);
     assert.doesNotMatch(await texto(docs), /Contrato social/);
@@ -720,6 +785,8 @@ describe('Documentos na abertura', () => {
     // O arquivo escolhido não se perde ao trocar a empresa depois.
     await page.getByLabel(/^Documentos/).setInputFiles(arquivo('balanco-2025.pdf'));
     await page.getByLabel('Empresa', { exact: true }).selectOption('EMP-004');
+    await page.getByLabel('Valor da operação').fill(PEDIDO.valor);
+    await page.getByRole('checkbox', { name: 'Sem garantia' }).check();
     await page.getByLabel('Descrição do crédito').fill(PEDIDO.descricao);
     await page.getByLabel('Prazo desejado').fill(PEDIDO.prazo);
     await page.getByRole('button', { name: 'Enviar solicitação' }).click();
@@ -849,7 +916,7 @@ describe('Gestão', () => {
     assert.deepEqual(await textosDe(page.locator('.filtro')),
       ['Todas 12', 'Recebida 2', 'Em análise 4', 'Aguardando documentos 3', 'Concluída 3']);
     assert.deepEqual(await textosDe(page.locator('thead th')),
-      ['Solicitação', 'Empresa', 'Etapa', 'Com quem está', 'Analista', 'Na etapa', 'Prazo desejado', 'Tipo', 'Prioridade']);
+      ['Solicitação', 'Empresa', 'Etapa', 'Com quem está', 'Analista', 'Na etapa', 'Prazo desejado', 'Tipo', 'Valor', 'Prioridade']);
     await captura(page, '06-gestao-indicadores-da-carga');
   });
 
@@ -1336,8 +1403,12 @@ describe('Acessibilidade', () => {
     assert.equal(await page.locator('#pedido-empresa').inputValue(), 'EMP-004');
     await tabAte('tipo-NOVA_ANALISE');
     await tecla('ArrowRight');
+    await tabAte('pedido-valor');
+    await page.keyboard.type('500000');
+    await tabAte('garantias-AVAL');
+    await tecla('Space');
     await tabAte('pedido-descricao');
-    await page.keyboard.type('Capital de giro, 12 meses, aval dos sócios.');
+    await page.keyboard.type('Capital de giro, 12 meses.');
     await tabAte('pedido-prazo');
     await page.keyboard.type('10122026');
     assert.equal(await page.locator('#pedido-prazo').inputValue(), '2026-12-10');

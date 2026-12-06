@@ -40,6 +40,7 @@ const etapaEm = (cargaPreparada, id, referencia = REF) =>
 const pedidoValido = {
   empresa_id: 'EMP-001', tipo: 'REVISAO', descricao: 'Revisão do limite de capital de giro',
   prioridade: 'ALTA', prazo_desejado: '2026-12-05', comercial_id: 'COM-02',
+  valor: '1.500.000,00', garantias: ['AVAL', 'RECEBIVEIS_CARTAO'],
 };
 
 // Faz o papel do armazenamento: guarda o que as funções devolvem.
@@ -334,7 +335,7 @@ describe('Novo pedido', () => {
     const { solicitacao } = abrir(registros);
     assert.deepEqual(solicitacao, {
       solicitacao_id: 'SOL-013', empresa_id: 'EMP-001', tipo: 'REVISAO',
-      descricao: 'Revisão do limite de capital de giro', prioridade: 'ALTA',
+      descricao: 'Revisão do limite de capital de giro', valor: 1500000, garantias: ['AVAL', 'RECEBIVEIS_CARTAO'], prioridade: 'ALTA',
       data_abertura: '2026-12-01', prazo_desejado: '2026-12-05', comercial_id: 'COM-02', riscos_id: 'RIS-02',
     });
     assert.equal(pedido('SOL-013', registros).etapa, 'RECEBIDA');
@@ -356,7 +357,7 @@ describe('Novo pedido', () => {
   test('pedido em branco é recusado e aponta cada campo que falta', () => {
     const registros = semRegistros();
     const resultado = abrir(registros, { comercial_id: 'COM-02' });
-    assert.deepEqual(Object.keys(resultado.erros).sort(), ['descricao', 'empresa_id', 'prazo_desejado', 'prioridade', 'tipo']);
+    assert.deepEqual(Object.keys(resultado.erros).sort(), ['descricao', 'empresa_id', 'garantias', 'prazo_desejado', 'prioridade', 'tipo', 'valor']);
     assert.equal(resultado.solicitacao, undefined);
     assert.equal(registros.solicitacoes.length, 0);
   });
@@ -776,11 +777,86 @@ describe('Conversa e anexos', () => {
   });
 });
 
+describe('Valor da operação e garantia proposta', () => {
+  test('o valor aceita o jeito brasileiro de escrever dinheiro', () => {
+    assert.equal(D.lerValor('1.500.000,00'), 1500000);
+    assert.equal(D.lerValor('R$ 250.000'), 250000);
+    assert.equal(D.lerValor('250000'), 250000);
+    assert.equal(D.lerValor('99,9'), 99.9);
+    assert.equal(D.lerValor(' 1.234,56 '), 1234.56);
+  });
+
+  test('valor que não é número de dinheiro não é lido', () => {
+    for (const texto of ['', 'abc', '1,2,3', '1.50,00', '-500', '0', '0,00', '12a']) {
+      assert.equal(D.lerValor(texto), null, JSON.stringify(texto));
+    }
+  });
+
+  test('o valor aparece formatado em reais', () => {
+    assert.equal(D.formatarValor(1500000).replace(/\s/g, ' '), 'R$ 1.500.000,00');
+    assert.equal(D.formatarValor(undefined), 'Não informado');
+  });
+
+  test('o pedido novo guarda o valor como número e as garantias como códigos', () => {
+    const r = abrir(semRegistros());
+    assert.equal(r.solicitacao.valor, 1500000);
+    assert.deepEqual(r.solicitacao.garantias, ['AVAL', 'RECEBIVEIS_CARTAO']);
+  });
+
+  test('sem valor, ou com valor ilegível, o pedido não abre', () => {
+    assert.equal(abrir(semRegistros(), { ...pedidoValido, valor: '' }).erros.valor, 'Informe o valor da operação.');
+    assert.equal(abrir(semRegistros(), { ...pedidoValido, valor: 'um milhão' }).erros.valor, 'Escreva o valor em números, como 1.500.000,00.');
+  });
+
+  test('valor acima de R$ 10 bilhões pede conferência, porque é quase sempre zero a mais', () => {
+    assert.match(abrir(semRegistros(), { ...pedidoValido, valor: '15.000.000.000' }).erros.valor, /^Confira o valor/);
+    assert.ok(abrir(semRegistros(), { ...pedidoValido, valor: '10.000.000.000' }).solicitacao);
+  });
+
+  test('é preciso escolher ao menos uma garantia, ou dizer que não há', () => {
+    assert.equal(abrir(semRegistros(), { ...pedidoValido, garantias: [] }).erros.garantias, 'Escolha a garantia proposta, ou "Sem garantia".');
+    assert.deepEqual(abrir(semRegistros(), { ...pedidoValido, garantias: ['SEM_GARANTIA'] }).solicitacao.garantias, ['SEM_GARANTIA']);
+  });
+
+  test('"Sem garantia" não combina com outra garantia', () => {
+    assert.equal(abrir(semRegistros(), { ...pedidoValido, garantias: ['SEM_GARANTIA', 'IMOVEL'] }).erros.garantias,
+      '"Sem garantia" não combina com outra garantia.');
+  });
+
+  test('garantia fora da lista é recusada, e repetida conta uma vez só', () => {
+    assert.ok(abrir(semRegistros(), { ...pedidoValido, garantias: ['OURO'] }).erros.garantias);
+    assert.deepEqual(abrir(semRegistros(), { ...pedidoValido, garantias: ['IMOVEL', 'IMOVEL'] }).solicitacao.garantias, ['IMOVEL']);
+  });
+
+  test('os pedidos da carga não têm valor nem garantia, e continuam valendo', () => {
+    const lista = D.situacaoDasSolicitacoes(carga, semRegistros(), REF);
+    assert.ok(lista.every((s) => s.valor === undefined && s.garantias === undefined));
+  });
+});
+
 describe('Documentos na abertura', () => {
   const balanco = { nome: 'balanco-2025.pdf', tipo: 'application/pdf', tamanho: 1000 };
 
-  test('cada tipo de solicitação tem a sua lista de documentos', () => {
-    for (const tipo of D.TIPOS) assert.ok(D.DOCUMENTOS_POR_TIPO[tipo].length >= 3, tipo);
+  test('cada tipo tem a sua lista de documentos, agrupada pelos 5 Cs e na ordem deles', () => {
+    for (const tipo of D.TIPOS) {
+      const grupos = D.DOCUMENTOS_POR_TIPO[tipo];
+      assert.ok(grupos.length >= 3, tipo);
+      const ordem = grupos.map((g) => D.CINCO_CS.indexOf(g.c));
+      assert.ok(ordem.every((n, i) => n >= 0 && (i === 0 || n > ordem[i - 1])), tipo + ': Cs conhecidos, sem repetir, em ordem');
+      assert.ok(grupos.every((g) => g.itens.length > 0), tipo);
+    }
+  });
+
+  test('todo tipo pede a autorização de consulta ao SCR, sem a qual Riscos não vê o endividamento', () => {
+    for (const tipo of D.TIPOS) {
+      const carater = D.DOCUMENTOS_POR_TIPO[tipo].find((g) => g.c === 'CARATER');
+      assert.ok(carater && carater.itens.includes('Autorização de consulta ao SCR'), tipo);
+    }
+  });
+
+  test('os motivos frequentes de pendência seguem os mesmos 5 Cs', () => {
+    assert.deepEqual(D.MOTIVOS_FREQUENTES.map((g) => g.c), D.CINCO_CS);
+    assert.ok(D.MOTIVOS_FREQUENTES.find((g) => g.c === 'CARATER').itens.includes('Autorização de consulta ao SCR'));
   });
 
   test('os documentos enviados na abertura entram na conversa do pedido novo, em nome de quem abriu', () => {

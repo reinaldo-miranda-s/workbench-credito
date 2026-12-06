@@ -48,6 +48,10 @@ Também ficou de fora ler o `.xlsx` no navegador: pediria uma biblioteca externa
 
 A planilha em `dados/` não é, byte a byte, a que veio com o case. O arquivo original trazia nos metadados o nome de quem o criou e o endereço interno de onde foi salvo, e isso não tinha por que ir para um repositório público. A cópia publicada saiu sem autor, caminho de origem, rótulo de classificação e nome do esquema de cores. As abas, as tabelas e os estilos são os mesmos, parte por parte.
 
+## Os 5 Cs na entrada
+
+Os documentos que o formulário sugere e os atalhos de pendência seguem os 5 Cs do crédito (caráter, capacidade, capital, colateral e condições), porque é assim que Riscos pensa. A aplicação não analisa nenhum deles: só garante que o material chegue. Acrescentei valor da operação e garantia proposta, que a planilha não tem; nos pedidos da carga ficam como "Não informado".
+
 ## Uso de IA
 
 Usei um assistente de programação com IA do começo ao fim. Ele escreveu a maior parte do código, dos testes e dos rascunhos destes documentos. O que dei a ele foi direção: código simples de explicar, WCAG como requisito das telas, pesquisa de referências antes de fechar o desenho, pelo menos três revisões do código e uma revisão adversarial das telas.

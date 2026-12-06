@@ -29,11 +29,16 @@ var Armazenamento = (function () {
       (!CAMPOS_DE_DATA.includes(campo) || /^\d{4}-\d{2}-\d{2}/.test(registro[campo])));
   }
 
+  // Valor e garantias vieram depois: pedido gravado sem eles continua valendo.
+  function extrasDoPedido(s) {
+    return (s.valor === undefined || Number.isFinite(s.valor)) && (s.garantias === undefined || Array.isArray(s.garantias));
+  }
+
   // O que está gravado só entra na conta se tiver a forma que a aplicação grava.
   // Mensagens vieram depois: gravação sem elas continua valendo.
   function formaConhecida(guardado) {
     return Boolean(guardado) && guardado.versao === VERSAO &&
-      Array.isArray(guardado.solicitacoes) && guardado.solicitacoes.every((s) => completo(s, CAMPOS_DA_SOLICITACAO)) &&
+      Array.isArray(guardado.solicitacoes) && guardado.solicitacoes.every((s) => completo(s, CAMPOS_DA_SOLICITACAO) && extrasDoPedido(s)) &&
       Array.isArray(guardado.eventos) && guardado.eventos.every((e) => completo(e, CAMPOS_DO_EVENTO)) &&
       (guardado.mensagens === undefined || (Array.isArray(guardado.mensagens) &&
         guardado.mensagens.every((m) => completo(m, CAMPOS_DA_MENSAGEM) && Array.isArray(m.anexos))));

@@ -286,6 +286,44 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .lado-a-lado { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
+/* Valor: o "R$" fica dentro do campo, à esquerda, e o número alinha como em extrato. */
+.moeda { position: relative; }
+.moeda__simbolo { position: absolute; left: 12px; top: 50%; translate: 0 -50%; color: var(--tinta-2); font-size: var(--pequeno); font-weight: 600; pointer-events: none; }
+.moeda input { width: 100%; background: var(--campo); color: var(--tinta); border: 1px solid transparent; border-radius: var(--raio);
+  padding: 9px 12px 9px 40px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.campo--erro .moeda input { border: 2px solid var(--atraso); background: var(--atraso-fundo); }
+
+/* Garantias: pílulas que se marcam juntas. A marcada ganha fundo azul claro e um visto. */
+.caixas { display: flex; flex-wrap: wrap; gap: 6px; }
+.caixa {
+  position: relative; display: inline-flex; align-items: center; cursor: pointer;
+  padding: 6px 14px; border: 1px solid transparent; border-radius: var(--pilula);
+  background: var(--campo); font-weight: 500; font-size: var(--pequeno); color: var(--tinta);
+}
+.caixa input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.caixa:has(input:checked) { background: var(--acao-claro); color: var(--link); font-weight: 600; }
+.caixa:has(input:checked)::before {
+  content: ""; display: inline-block; width: 5px; height: 9px; margin: 0 8px 1px 0;
+  border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.caixa:has(input:focus-visible) { outline: 2px solid var(--foco); outline-offset: 2px; }
+.caixa input:focus-visible { outline: none; }
+.campo--erro .caixas { border-radius: 14px; box-shadow: 0 0 0 2px var(--atraso); padding: 4px; }
+
+/* Documentos e motivos agrupados pelos 5 Cs: o nome do C à esquerda, as etiquetas ao lado. */
+.por-c { display: grid; gap: 4px; margin: 2px 0 8px; }
+.por-c > li, .por-c__linha { display: grid; grid-template-columns: 6.5rem 1fr; align-items: baseline; gap: 8px; }
+.por-c .etiquetas { margin: 0; }
+.por-c__nome { font-size: var(--miudo); color: var(--tinta-2); font-weight: 600; }
+.motivos { display: grid; gap: 6px; margin-top: 8px; }
+.motivos .atalhos { margin-top: 0; }
+@media (max-width: 480px) {
+  .por-c > li, .por-c__linha { grid-template-columns: 1fr; gap: 2px; }
+}
+
+/* Coluna de valor na Gestão: número à direita, para comparar de olho. */
+.numero { position: relative; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 .envio { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
 .envio p { color: var(--tinta-2); font-size: var(--miudo); }
 .envio strong { color: var(--tinta); }
@@ -683,7 +721,7 @@ dialog[open]::backdrop { animation: fundo-entra 0.3s ease-out; }
   @starting-style { select:open::picker(select) { opacity: 0; scale: 0.97; } }
 }
 
-.botao, .filtro, .atalho, .vista, .analista, .indicador, .arquivo__botao, .opcao {
+.botao, .filtro, .atalho, .vista, .analista, .indicador, .arquivo__botao, .opcao, .caixa {
   transition: scale 0.2s var(--curva), background-color 0.2s ease-out, box-shadow 0.2s ease-out, filter 0.2s ease-out;
 }
 .botao:active, .filtro:active, .atalho:active, .vista:active, .analista:active, .indicador:active,
@@ -703,14 +741,14 @@ dialog[open]::backdrop { animation: fundo-entra 0.3s ease-out; }
    o foco, para uma coisa não se confundir com a outra. */
 @media (forced-colors: active) {
   /* Campos e botões preenchidos perdem o fundo aqui: a borda volta a desenhar o contorno. */
-  select, textarea, input[type="date"], input[type="search"], .botao, .relogio, .filtro, .atalho, .opcoes, .analista, .vistas, .vista, .coluna, .cartao-quadro, .arquivo__botao { border-color: ButtonText; }
+  select, textarea, input[type="date"], input[type="search"], .botao, .relogio, .filtro, .atalho, .opcoes, .analista, .vistas, .vista, .coluna, .cartao-quadro, .arquivo__botao, .caixa, .moeda input { border-color: ButtonText; }
   .analista[aria-pressed="true"] { border: 3px solid Highlight; margin: -2px; }
   /* A borda transparente passaria a aparecer em todos; na cor do fundo ela continua invisível.
      No menu ela deixa de avançar 1 px sobre a linha do topo, que senão ficaria interrompida. */
   .areas a { border-bottom-color: Canvas; margin-bottom: 0; }
   .areas a[aria-current="page"] { border-bottom-color: Highlight; }
   .item[aria-current="true"] { border: 2px solid Highlight; padding: 9px 20px; }
-  .filtro[aria-pressed="true"], .opcao:has(input:checked), .botao--tema[aria-pressed="true"], .vista[aria-pressed="true"] { border-color: Highlight; }
+  .filtro[aria-pressed="true"], .opcao:has(input:checked), .caixa:has(input:checked), .botao--tema[aria-pressed="true"], .vista[aria-pressed="true"] { border-color: Highlight; }
   .coluna--alvo { outline-color: Highlight; }
   .arquivo:has(input:focus-visible) .arquivo__botao { outline-color: Highlight; }
   ::picker(select) { border-color: CanvasText; }

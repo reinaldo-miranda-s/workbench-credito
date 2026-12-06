@@ -12,11 +12,44 @@ var Dominio = (function () {
   // O que Riscos costuma pedir em cada tipo. A planilha não traz essa lista: é hipótese
   // do README e pergunta de descoberta. Na abertura é aviso, não exigência.
   const TEXTO_DOCUMENTOS_NA_ABERTURA = 'Documentos enviados na abertura.';
+  // Os 5 Cs do crédito organizam o que se pede na entrada e o que falta na pendência.
+  // A análise de cada C continua com Riscos: a aplicação só cuida de chegar o material.
+  const CINCO_CS = ['CARATER', 'CAPACIDADE', 'CAPITAL', 'COLATERAL', 'CONDICOES'];
+
   const DOCUMENTOS_POR_TIPO = {
-    NOVA_ANALISE: ['Contrato social e última alteração', 'Balanço e DRE dos dois últimos exercícios', 'Faturamento dos últimos 12 meses', 'Relação de endividamento bancário'],
-    REVISAO: ['Balancete recente', 'Faturamento dos últimos 12 meses', 'Relação de endividamento bancário', 'Garantias propostas, se mudarem'],
-    ATUALIZACAO: ['Balanço e DRE do último exercício', 'Faturamento dos últimos 12 meses', 'Relação de endividamento bancário'],
+    NOVA_ANALISE: [
+      { c: 'CARATER', itens: ['Contrato social e última alteração', 'Quadro societário', 'Autorização de consulta ao SCR'] },
+      { c: 'CAPACIDADE', itens: ['Faturamento dos últimos 12 meses', 'Relação de endividamento bancário'] },
+      { c: 'CAPITAL', itens: ['Balanço e DRE dos dois últimos exercícios'] },
+      { c: 'COLATERAL', itens: ['Documentos da garantia'] },
+      { c: 'CONDICOES', itens: ['Principais clientes e fornecedores'] },
+    ],
+    REVISAO: [
+      { c: 'CARATER', itens: ['Autorização de consulta ao SCR'] },
+      { c: 'CAPACIDADE', itens: ['Faturamento dos últimos 12 meses', 'Relação de endividamento bancário'] },
+      { c: 'CAPITAL', itens: ['Balancete recente'] },
+      { c: 'COLATERAL', itens: ['Documentos da garantia, se mudar'] },
+    ],
+    ATUALIZACAO: [
+      { c: 'CARATER', itens: ['Última alteração do contrato social', 'Autorização de consulta ao SCR'] },
+      { c: 'CAPACIDADE', itens: ['Faturamento dos últimos 12 meses', 'Relação de endividamento bancário'] },
+      { c: 'CAPITAL', itens: ['Balanço e DRE do último exercício'] },
+      { c: 'CONDICOES', itens: ['Principais clientes e fornecedores'] },
+    ],
   };
+
+  // Atalhos do campo "O que falta?" em Riscos, nos mesmos grupos da entrada.
+  const MOTIVOS_FREQUENTES = [
+    { c: 'CARATER', itens: ['Autorização de consulta ao SCR', 'Contrato social e última alteração'] },
+    { c: 'CAPACIDADE', itens: ['Faturamento dos últimos 12 meses', 'Relação de endividamento bancário'] },
+    { c: 'CAPITAL', itens: ['Balanço e DRE do último exercício', 'Balancete recente'] },
+    { c: 'COLATERAL', itens: ['Documentos da garantia'] },
+    { c: 'CONDICOES', itens: ['Principais clientes e fornecedores'] },
+  ];
+
+  // Garantia proposta na abertura. "Sem garantia" é uma resposta, não a falta dela.
+  const GARANTIAS = ['AVAL', 'RECEBIVEIS_CARTAO', 'DUPLICATAS', 'IMOVEL', 'VEICULOS', 'APLICACAO', 'SEM_GARANTIA'];
+  const VALOR_MAXIMO = 10e9; // acima disso é quase sempre zero a mais
 
   const ROTULOS = {
     RECEBIDA: 'Recebida',
@@ -29,6 +62,18 @@ var Dominio = (function () {
     ATUALIZACAO: 'Renovação',
     NORMAL: 'Normal',
     ALTA: 'Alta',
+    CARATER: 'Caráter',
+    CAPACIDADE: 'Capacidade',
+    CAPITAL: 'Capital',
+    COLATERAL: 'Colateral',
+    CONDICOES: 'Condições',
+    AVAL: 'Aval ou fiança dos sócios',
+    RECEBIVEIS_CARTAO: 'Recebíveis de cartão',
+    DUPLICATAS: 'Duplicatas',
+    IMOVEL: 'Imóvel',
+    VEICULOS: 'Veículos ou máquinas',
+    APLICACAO: 'Aplicação financeira',
+    SEM_GARANTIA: 'Sem garantia',
     SERVICOS: 'Serviços',
     COMERCIO: 'Comércio',
     INDUSTRIA: 'Indústria',
@@ -430,6 +475,27 @@ var Dominio = (function () {
   // Valida só o que o case chama de essencial: campo preenchido e com valor que
   // existe. Devolve { solicitacao } quando está tudo certo ou { erros } com uma
   // mensagem por campo. Quem chama é que grava.
+  // Valor em reais como se escreve no Brasil: "1.500.000,00", "R$ 250.000" ou "250000".
+  // Devolve null quando não dá para ler um valor positivo.
+  function lerValor(texto) {
+    const limpo = String(texto == null ? '' : texto).replace(/R\$/i, '').replace(/\s/g, '');
+    if (!/^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(limpo)) return null;
+    const valor = Number(limpo.replace(/\./g, '').replace(',', '.'));
+    return valor > 0 ? valor : null;
+  }
+
+  function formatarValor(valor) {
+    if (typeof valor !== 'number') return 'Não informado';
+    return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  }
+
+  function erroNaGarantia(garantias) {
+    if (!garantias.length) return 'Escolha a garantia proposta, ou "Sem garantia".';
+    if (garantias.some((g) => !GARANTIAS.includes(g))) return 'Garantia desconhecida. Escolha uma da lista.';
+    if (garantias.includes('SEM_GARANTIA') && garantias.length > 1) return '"Sem garantia" não combina com outra garantia.';
+    return '';
+  }
+
   function abrirSolicitacao(campos, contexto) {
     const { carga, registros, dataReferencia } = contexto;
     const empresa_id = normalizarId(campos.empresa_id);
@@ -444,6 +510,15 @@ var Dominio = (function () {
     if (!TIPOS.includes(campos.tipo)) erros.tipo = 'Escolha o tipo de solicitação.';
 
     if (!descricao) erros.descricao = 'Descreva o crédito solicitado.';
+
+    const valor = lerValor(campos.valor);
+    if (!String(campos.valor == null ? '' : campos.valor).trim()) erros.valor = 'Informe o valor da operação.';
+    else if (valor === null) erros.valor = 'Escreva o valor em números, como 1.500.000,00.';
+    else if (valor > VALOR_MAXIMO) erros.valor = 'Confira o valor: passa de R$ 10 bilhões.';
+
+    const garantias = [...new Set(Array.isArray(campos.garantias) ? campos.garantias : [])];
+    const erroDaGarantia = erroNaGarantia(garantias);
+    if (erroDaGarantia) erros.garantias = erroDaGarantia;
 
     if (!PRIORIDADES.includes(campos.prioridade)) erros.prioridade = 'Escolha a prioridade.';
 
@@ -479,6 +554,8 @@ var Dominio = (function () {
         empresa_id,
         tipo: campos.tipo,
         descricao,
+        valor,
+        garantias,
         prioridade: campos.prioridade,
         data_abertura: dataReferencia,
         prazo_desejado: prazo,
@@ -616,6 +693,11 @@ var Dominio = (function () {
     ETAPAS,
     TIPOS,
     DOCUMENTOS_POR_TIPO,
+    CINCO_CS,
+    MOTIVOS_FREQUENTES,
+    GARANTIAS,
+    lerValor,
+    formatarValor,
     TEXTO_DOCUMENTOS_NA_ABERTURA,
     PRIORIDADES,
     rotulo,
