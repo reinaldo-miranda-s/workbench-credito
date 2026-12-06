@@ -236,15 +236,20 @@ describe('Entrada pelo Comercial', () => {
     await captura(page, '15-pedido-novo-ja-em-atraso');
   });
 
-  test('ao escolher a empresa, o formulário avisa dos pedidos que ela já tem em aberto', async () => {
+  test('ao escolher a empresa, o formulário mostra a situação dos pedidos dela, inclusive os de outro gerente', async () => {
     const page = await abrir();
     await page.getByLabel('Empresa', { exact: true }).selectOption('EMP-001');
     const dica = await texto(page.locator('#dica-empresa'));
     assert.match(dica, /2 pedidos em aberto/);
-    assert.match(dica, /SOL-001/);
-    assert.match(dica, /SOL-007/);
+    assert.match(dica, /SOL-001 · Em análise · aberto por COM-02 · analista RIS-01/);
+    assert.match(dica, /SOL-007 · Aguardando documentos · aberto por COM-02 · analista RIS-02/);
     assert.match(await texto(page.locator('#anuncio')), /2 pedidos em aberto/, 'o leitor de tela é avisado');
     assert.equal(await page.locator('#pedido-empresa').inputValue(), 'EMP-001');
+    // Pedido de outro gerente mostra só a situação: descrição, conversa e documentos são de quem abriu.
+    assert.equal(await page.locator('#dica-empresa button').count(), 0);
+
+    await page.getByLabel('Perfil simulado').selectOption('COM-02');
+    assert.equal(await page.locator('#dica-empresa button').count(), 2, 'os próprios pedidos abrem');
   });
 
   test('o que a pessoa digita aparece como texto, nunca como HTML', async () => {
@@ -672,8 +677,44 @@ describe('Ajustes da revisão', () => {
       await page.getByRole('button', { name: 'Abrir outra solicitação' }).click();
     }
     await page.getByLabel('Empresa', { exact: true }).selectOption('EMP-001');
-    assert.match(await texto(page.locator('#dica-empresa')), /5 pedidos em aberto: SOL-001 \(Em análise\), SOL-007 \(Aguardando documentos\), SOL-013 \(Recebida\) e mais 2\./);
-    assert.equal(await page.locator('#dica-empresa button').count(), 3);
+    assert.match(await texto(page.locator('#dica-empresa')), /5 pedidos em aberto: SOL-001 .* SOL-007 .* SOL-013 .* E mais 2\./);
+    assert.equal(await page.locator('#dica-empresa li').count(), 3);
+    assert.equal(await page.locator('#dica-empresa button').count(), 1, 'só a SOL-013 é deste perfil');
+  });
+});
+
+describe('Documentos na abertura', () => {
+  test('o formulário diz os documentos de cada tipo, e o que vai junto entra na conversa do pedido', async () => {
+    const page = await abrir();
+    const docs = page.locator('#documentos-necessarios');
+    assert.match(await texto(docs), /Escolha o tipo/);
+    await page.getByRole('radio', { name: 'Crédito novo' }).check();
+    assert.match(await texto(docs), /Contrato social e última alteração/);
+    await page.getByRole('radio', { name: 'Renovação' }).check();
+    assert.match(await texto(docs), /Balanço e DRE do último exercício/);
+    assert.doesNotMatch(await texto(docs), /Contrato social/);
+
+    // O arquivo escolhido não se perde ao trocar a empresa depois.
+    await page.getByLabel(/^Documentos/).setInputFiles(arquivo('balanco-2025.pdf'));
+    await page.getByLabel('Empresa', { exact: true }).selectOption('EMP-004');
+    await page.getByLabel('Descrição do crédito').fill(PEDIDO.descricao);
+    await page.getByLabel('Prazo desejado').fill(PEDIDO.prazo);
+    await page.getByRole('button', { name: 'Enviar solicitação' }).click();
+    await focoChegaEm(page, 'titulo-pedido');
+    assert.match(await texto(page.locator('.confirmacao')), /1 documento enviado: balanco-2025\.pdf/);
+    await captura(page, '23-cadastro-com-documentos');
+
+    await irPara(page, '#/riscos/SOL-013');
+    assert.match(await texto(page.locator('.mensagens li').first()), /COM-01 Comercial · 01\/12\/2026 Documentos enviados na abertura\. balanco-2025\.pdf/);
+  });
+
+  test('documento em formato não aceito é recusado e nada é gravado', async () => {
+    const page = await abrir();
+    await page.getByLabel(/^Documentos/).setInputFiles(arquivo('planilha.xlsx', 100, 'application/vnd.ms-excel'));
+    await enviarPedido(page);
+    await focoChegaEm(page, 'resumo-de-erros');
+    assert.equal(await texto(page.locator('#erro-pedido-anexos')), 'planilha.xlsx não foi aceito. Envie PDF, PNG ou JPG.');
+    assert.equal(await gravado(page), null);
   });
 });
 
@@ -743,13 +784,26 @@ describe('Quadro de Riscos', () => {
     assert.equal(await focoEm(page), 'mover-SOL-006');
   });
 
-  test('clicar no cartão abre o pedido na fila', async () => {
+  test('clicar no cartão abre o pedido ali mesmo, sem sair do quadro', async () => {
     const page = await abrir('#/riscos');
     await page.getByRole('button', { name: 'Quadro' }).click();
-    await page.locator('#cartao-SOL-005 a').click();
-    await focoChegaEm(page, 'titulo-detalhe');
-    assert.match(await texto(page.locator('#titulo-detalhe')), /SOL-005/);
-    assert.equal(await page.getByRole('button', { name: 'Fila' }).getAttribute('aria-pressed'), 'true');
+    await page.locator('#abrir-SOL-005').click();
+    assert.equal(await janelaAberta(page), true);
+    await focoChegaEm(page, 'titulo-dialogo');
+    assert.match(await texto(page.locator('#titulo-dialogo')), /SOL-005/);
+    assert.equal(await page.locator('#dialogo #form-conversa').count(), 1, 'a conversa também está na janela');
+
+    // Muda a etapa sem fechar a janela; o quadro de trás já mostra a mudança.
+    await page.getByRole('radio', { name: 'Em análise' }).check();
+    await page.getByRole('button', { name: 'Registrar mudança' }).click();
+    await focoChegaEm(page, 'feito');
+    assert.equal(await texto(page.locator('#feito')), 'SOL-005 passou para Em análise. Registrado como EVT-016.');
+    assert.equal(await janelaAberta(page), true);
+
+    await page.keyboard.press('Escape');
+    assert.ok((await codigosDa(page, 'EM_ANALISE')).includes('SOL-005'));
+    assert.equal(await focoEm(page), 'abrir-SOL-005', 'o foco volta para o cartão');
+    assert.equal(await page.getByRole('button', { name: 'Quadro' }).getAttribute('aria-pressed'), 'true');
   });
 
   test('na simulação de data o quadro é só leitura', async () => {
@@ -1097,7 +1151,8 @@ describe('Acessibilidade', () => {
     await page.getByRole('button', { name: 'Enviar solicitação' }).click();
     await conferir('Comercial com erros de validação');
     await page.getByLabel('Empresa', { exact: true }).selectOption('EMP-001');
-    await conferir('Comercial com o aviso de pedidos em aberto');
+    await page.getByRole('radio', { name: 'Crédito novo' }).check();
+    await conferir('Comercial com o aviso de pedidos em aberto e a lista de documentos');
     await enviarPedido(page, { ...PEDIDO, prazo: '2026-11-30' });
     await conferir('Comercial com a confirmação de um pedido que nasceu em atraso');
 
@@ -1117,6 +1172,9 @@ describe('Acessibilidade', () => {
     await conferir('Riscos no quadro');
     await page.locator('#mover-SOL-006').click();
     await conferir('Diálogo de mover pelo quadro');
+    await page.keyboard.press('Escape');
+    await page.locator('#abrir-SOL-006').click();
+    await conferir('Pedido aberto pelo quadro');
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Fila' }).click();
 

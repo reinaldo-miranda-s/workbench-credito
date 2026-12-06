@@ -109,6 +109,16 @@ const QUEBRAS = [
     para: "riscos_id: 'RIS-01',",
   },
   {
+    regra: 'Documento enviado na abertura passa pela mesma regra dos anexos',
+    de: 'if (erroDosAnexos) erros.anexos = erroDosAnexos;',
+    para: '',
+  },
+  {
+    regra: 'Documento enviado na abertura entra na conversa do pedido novo',
+    de: 'const mensagem = anexos.length ? novaMensagem(',
+    para: 'const mensagem = false ? novaMensagem(',
+  },
+  {
     regra: 'Pedido novo passa pelas mesmas regras da carga (atraso inclusive)',
     de: 'const solicitacoes = carga.solicitacoes.concat(registros.solicitacoes);',
     para: 'const solicitacoes = carga.solicitacoes;',

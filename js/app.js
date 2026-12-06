@@ -219,8 +219,12 @@
   // ---------- Envios (formulários) ----------
 
   // Lê os campos do formulário pelo atributo name. Rádio sem marcação fica com o valor padrão.
+  // Só os campos do padrão: o arquivo escolhido não entra no rascunho nem nas preferências.
   function lerFormulario(form, padrao) {
-    return Object.assign({}, padrao, Object.fromEntries(new FormData(form)));
+    const lidos = Object.fromEntries(new FormData(form));
+    const campos = Object.assign({}, padrao);
+    for (const nome of Object.keys(padrao)) if (typeof lidos[nome] === 'string') campos[nome] = lidos[nome];
+    return campos;
   }
 
   // O formulário de etapa sabe de qual pedido é (data-id). É isso que garante
@@ -230,11 +234,24 @@
     return { id: form.dataset.id, etapa: campos.etapa, motivo: campos.motivo, erros: {} };
   }
 
-  function enviarPedido(form) {
-    const campos = Object.assign(lerFormulario(form, RASCUNHO_VAZIO), { comercial_id: tela.perfilComercial });
-    // Lê de novo antes de gravar: outra aba pode ter criado um pedido nesse meio-tempo.
-    const registros = armazenamento.ler();
-    const resultado = D.abrirSolicitacao(campos, { carga, registros, dataReferencia: DATA_DA_BASE });
+  async function enviarPedido(form) {
+    if (gravando) return;
+    const arquivos = arquivosDe(form);
+    const campos = Object.assign(lerFormulario(form, RASCUNHO_VAZIO), { comercial_id: tela.perfilComercial, anexos: descrever(arquivos) });
+    let registros = armazenamento.ler();
+    let resultado = D.abrirSolicitacao(campos, { carga, registros, dataReferencia: DATA_DA_BASE });
+
+    if (!resultado.erros) {
+      gravando = true;
+      try {
+        // Lê de novo depois de carregar os arquivos: outra aba pode ter criado um pedido nesse meio-tempo.
+        registros = armazenamento.ler();
+        resultado = D.abrirSolicitacao(campos, { carga, registros, dataReferencia: DATA_DA_BASE });
+        if (!resultado.erros && !(await guardarAnexos(resultado.mensagem, arquivos))) resultado = { erros: { anexos: SEM_ESPACO } };
+      } finally {
+        gravando = false;
+      }
+    }
 
     // Recusado: as mensagens ficam na tela até o próximo envio e o foco vai para o resumo delas.
     if (resultado.erros) {
@@ -245,6 +262,7 @@
     }
 
     registros.solicitacoes.push(resultado.solicitacao);
+    if (resultado.mensagem) registros.mensagens.push(resultado.mensagem);
     armazenamento.gravar(registros);
 
     tela.enviada = resultado.solicitacao.solicitacao_id;
@@ -341,8 +359,11 @@
 
     // Mantém este pedido na tela mesmo que ele saia do filtro (ao concluir, por exemplo).
     // replaceState troca o endereço sem disparar hashchange, que apagaria a confirmação.
-    tela.selecionada = mudanca.id;
-    history.replaceState(null, '', '#/riscos/' + encodeURIComponent(mudanca.id));
+    // Aberto pelo quadro, o pedido está numa janela: o endereço continua o do quadro.
+    if (!(tela.dialogo && tela.dialogo.tipo === 'pedido')) {
+      tela.selecionada = mudanca.id;
+      history.replaceState(null, '', '#/riscos/' + encodeURIComponent(mudanca.id));
+    }
     tela.feito = { id: mudanca.id, texto };
     desenhar();
     focar('feito');
@@ -514,6 +535,15 @@
       tela.filtroQuadro = el.dataset.filtro;
       desenhar();
     },
+    // O cartão abre o pedido numa janela, por cima do quadro. O link continua sendo
+    // link: aberto em outra aba, leva ao pedido na fila.
+    'abrir-no-quadro': (el, evento) => {
+      evento.preventDefault();
+      tela.mudanca = MUDANCA_VAZIA;
+      tela.feito = null;
+      tela.conversaFeita = null;
+      abrirDialogo('pedido', el.dataset.id);
+    },
     // O caminho do teclado para o que o arrastar faz.
     'mover': (el) => {
       tela.mudanca = MUDANCA_VAZIA;
@@ -586,10 +616,14 @@
     if (idDoFormulario === 'form-pedido') {
       tela.rascunho = lerFormulario(campo.form, RASCUNHO_VAZIO);
       salvarPreferencias(); // o rascunho sobrevive a um F5: ninguém preenche duas vezes
+      // Só o pedaço que muda é refeito: redesenhar o formulário perderia o arquivo escolhido.
       // Trocar a empresa muda o aviso de pedidos em aberto, e o leitor de tela também é avisado.
       if (campo.name === 'empresa_id') {
-        desenhar();
+        document.getElementById('dica-empresa').innerHTML = Telas.dicaDaEmpresa(fotografia(), tela.rascunho.empresa_id, tela.perfilComercial);
         anunciarTextoDe('dica-empresa');
+      }
+      if (campo.name === 'tipo') {
+        document.getElementById('documentos-necessarios').innerHTML = Telas.documentosNecessarios(tela.rascunho.tipo);
       }
       // Prazo e prioridade mudam a posição na fila: só a previsão é refeita, para não
       // recriar o campo de data no meio da digitação. A região avisa o leitor de tela sozinha.

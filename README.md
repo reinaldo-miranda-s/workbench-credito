@@ -34,12 +34,12 @@ O pedido chega a Riscos por mensagem e planilha, quase sempre incompleto. O anal
 - **Linha repetida:** fica a primeira. Conteúdo diferente seria avisado em "Sobre os dados".
 - **Aguardando documentos** quer dizer que a vez é do Comercial; por isso o atraso aparece dividido. Quando ele anexa o que faltava, o pedido volta sozinho para Em análise, com o mesmo analista.
 - **Distribuição e previsão:** o pedido novo vai para o analista com menos pedidos com Riscos. A previsão é (pedidos na frente + 1) × o tempo médio dos concluídos da base. É estimativa; o atraso continua contado pelo prazo desejado.
-- **Prazo que já passou** é aceito e o pedido nasce em atraso, com aviso. Mover para a etapa atual não gera evento.
+- **Documentos por tipo** são hipótese (pergunta 4): na abertura, aviso e não exigência. **Prazo que já passou** é aceito, e o pedido nasce em atraso. Mover para a etapa atual não gera evento.
 
 ## Fluxo
 
-- **Comercial** abre o pedido (o formulário avisa se a empresa já tem pedido em aberto) e vê antes de enviar o analista e a previsão de resposta. A pendência aparece com as palavras e os anexos de Riscos, e "Enviar documentos" devolve o pedido para a análise.
-- **Riscos** abre na fila do analista do perfil, por prazo, ou no quadro de quatro colunas (arrastar ou botão Mover). Aguardando documentos pede motivo e aceita anexar o erro encontrado. Cada pedido tem conversa com anexos. O histórico marca o evento que define a etapa e mantém os que não valeram, com a razão.
+- **Comercial** abre o pedido e pode anexar os documentos que o tipo costuma pedir. Vê a situação dos outros pedidos da empresa (de outro gerente, só a etapa e o analista), o analista e a previsão de resposta. A pendência traz o texto e os anexos de Riscos, e "Enviar documentos" devolve o pedido para a análise.
+- **Riscos** abre na fila do analista do perfil, por prazo, ou no quadro de quatro colunas (arrastar ou Mover; o cartão abre o pedido numa janela). Aguardando documentos pede motivo e aceita anexar o erro encontrado. Cada pedido tem conversa com anexos. O histórico marca o evento que define a etapa e mantém os que não valeram, com a razão.
 - **Gestão** vê abertas, aguardando documentos e em atraso, cada número filtrando a lista que conta, e a carga de cada analista.
 
 ## Arquitetura e armazenamento
@@ -52,12 +52,11 @@ O pedido chega a Riscos por mensagem e planilha, quase sempre incompleto. O anal
 | `js/telas.js` | O que aparece: recebe a situação pronta e devolve o HTML |
 | `js/app.js` | O que acontece: cliques, formulários, foco e troca de tela |
 
-Etapa, atraso e indicadores não são gravados. São calculados a cada vez, a partir dos eventos e da data de referência, e é isso que faz as três telas mostrarem sempre a mesma coisa. No `localStorage` fica só o que nasceu na aplicação. A carga não é copiada para lá.
+Etapa, atraso e indicadores não são gravados: são calculados dos eventos e da data de referência, e por isso as três telas concordam. No `localStorage` fica só o que nasceu na aplicação.
 
 ## Escolhas
 
 - **HTML, CSS e JavaScript sem framework e sem build.** Abre com dois cliques, publica em qualquer hospedagem de arquivos, e o código que se lê é o que roda. Descartei React com Vite: para três telas traria build e dependências sem resolver nada que o problema pede.
-- **Planilha convertida uma vez, por script.** Ler o `.xlsx` no navegador pediria biblioteca externa.
 - **WCAG 2.2, níveis A e AA, como requisito das telas.** O que foi e o que não foi verificado está em documento próprio.
 - **Tema claro e escuro,** testados nos dois para acessibilidade.
 

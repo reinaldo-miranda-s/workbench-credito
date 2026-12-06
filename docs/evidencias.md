@@ -4,9 +4,9 @@ Os testes são automatizados e foram executados de verdade. São três conjuntos
 
 | Conjunto | O que faz | Comando | Última execução |
 |---|---|---|---|
-| Regras | Testa as regras do case sem navegador, contra a carga da planilha | `npm test` | 118 de 118 |
-| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 84 de 84 |
-| Quebras | Quebra uma regra por vez numa cópia do código e confere se algum teste acusa | `npm run test:quebras` | 22 de 22 acusadas |
+| Regras | Testa as regras do case sem navegador, contra a carga da planilha | `npm test` | 122 de 122 |
+| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 86 de 86 |
+| Quebras | Quebra uma regra por vez numa cópia do código e confere se algum teste acusa | `npm run test:quebras` | 24 de 24 acusadas |
 
 A saída completa da última execução (06/12/2026) está em [evidencias/testes-automatizados.txt](evidencias/testes-automatizados.txt). As capturas de tela da pasta `evidencias/` são tiradas pelos próprios testes de interface, no momento em que a verificação passa. Nenhuma foi montada à mão.
 
@@ -49,7 +49,7 @@ Com a data de referência avançando (o controle de simulação da aplicação),
 
 ## Cenários
 
-Os doze primeiros são os seis grupos que o case pede. Do 27 ao 31 são as funções que vieram depois: previsão, conversa com anexos, visão por analista e quadro. Os outros cobrem regras da seção 4 que não estavam na lista e o uso das telas. Onde a evidência é um teste, o nome entre aspas é o que aparece na saída dos testes.
+Os doze primeiros são os seis grupos que o case pede. Do 27 ao 33 são as funções que vieram depois: previsão, conversa com anexos, visão por analista, quadro, documentos na abertura e o que um gerente vê do pedido de outro. Os outros cobrem regras da seção 4 que não estavam na lista e o uso das telas. Onde a evidência é um teste, o nome entre aspas é o que aparece na saída dos testes.
 
 | # | Cenário | Resultado esperado | Resultado observado | Evidência |
 |---|---|---|---|---|
@@ -77,13 +77,15 @@ Os doze primeiros são os seis grupos que o case pede. Do 27 ao 31 são as funç
 | 22 | **Fila de Riscos:** abrir a tela como RIS-01 e depois como RIS-02 | Mostra os pedidos do analista do perfil, do prazo mais curto para o mais longo | RIS-01: SOL-001, 002, 010 e 006. RIS-02: SOL-007, 009, 003, 011 e 005, incluindo os que esperam o Comercial. A busca acha por código ou empresa, sem acento e sem diferenciar maiúsculas | teste "a fila abre com os pedidos do analista do perfil…" |
 | 23 | **Teclado:** abrir pedido, registrar pendência e conferir na Gestão sem usar o mouse | A jornada inteira funciona, com o foco sempre visível | SOL-013 criada, pendência registrada, Gestão em 10, 4 e 4. Contorno de foco de 2 px | [13](evidencias/13-foco-visivel-no-teclado.png) |
 | 24 | **Tela estreita:** 320 px de largura, o equivalente a 400% de zoom | A página não rola para os lados | Nenhuma das três telas passou de 320 px, nem com o espaçamento de texto do critério 1.4.12 | [14](evidencias/14-gestao-em-320px.png) |
-| 25 | **Acessibilidade:** axe-core em 20 estados (telas, erros, avisos, confirmação, conversa, quadro, as janelas, simulação), uma vez em cada tema | Nenhuma violação das regras WCAG 2.2 A e AA | Nenhuma violação, no claro e no escuro | testes "axe-core não encontra violação… (tema claro)" e "(tema escuro)" |
+| 25 | **Acessibilidade:** axe-core em 21 estados (telas, erros, avisos, confirmação, conversa, quadro, as janelas, simulação), uma vez em cada tema | Nenhuma violação das regras WCAG 2.2 A e AA | Nenhuma violação, no claro e no escuro | testes "axe-core não encontra violação… (tema claro)" e "(tema escuro)" |
 | 26 | **Tema:** abrir num sistema em modo escuro, trocar pelo botão e recarregar | Abre no tema do sistema; a escolha vale mais que o sistema e sobrevive a recarregar | Abriu escuro, com "Tema escuro" ligado. Trocado para escuro num sistema claro, continuou escuro depois de recarregar. Uma preferência gravada com valor estranho foi ignorada. No escuro, a Gestão mostra os mesmos 9, 3 e 4 | [16](evidencias/16-gestao-tema-escuro.png), [17](evidencias/17-cadastro-tema-escuro.png) |
 | 27 | **Previsão no cadastro:** prioridade alta e prazo 05/12/2026 | Antes de enviar, diz com quem o pedido vai cair e quando deve ter resposta | "Previsão de resposta: 07/12/2026, em 6 dias. Vai para RIS-02, que tem 2 pedidos na frente." Com a conta (3 × 2 dias) e o aviso de que o prazo desejado é antes da previsão. Com prazo 10/12 o aviso some, e o foco continua no campo de data | [18](evidencias/18-cadastro-com-previsao.png) |
 | 28 | **Pendência com anexo e volta pela conversa:** RIS-01 move a SOL-001 para Aguardando documentos com `dre-com-erros.pdf`; COM-02 baixa o arquivo e responde | O Comercial vê e baixa o arquivo. Sem anexo não devolve; com anexo, o pedido volta sozinho para Em análise, com o mesmo analista | "Registrado como EVT-016, com 1 anexo." O download sai com o nome original. Sem anexo: "Anexe o documento que faltava antes de devolver para análise.", com o texto digitado preservado. Com `dre-corrigida.pdf`: "Documentos enviados. SOL-001 voltou para Em análise com RIS-01.", EVT-017 no nome de COM-02 (Comercial). Restaurar a carga apaga também os arquivos | [19](evidencias/19-comercial-devolve-com-documento.png), [20](evidencias/20-riscos-recebe-o-documento.png) |
 | 29 | **Conversa sem mudar etapa e anexo inválido** | Mensagem não mexe na etapa; arquivo acima de 1 MB é recusado | A SOL-002 continua Em análise e o cartão de COM-03 mostra "1 mensagem". "grande.pdf passa de 1 MB. Reduza o arquivo ou divida em partes." e nada é gravado. A Gestão lê a conversa, mas não escreve | testes "Riscos e Comercial conversam…" e "arquivo acima de 1 MB…" |
 | 30 | **Gestão por analista** | A carga de cada analista, e a tabela filtrada por ele | RIS-01: 4 na fila, 0 esperando o Comercial, 2 em atraso, 3 concluídas. RIS-02: 2, 3, 2 e 0. Clicar em RIS-02 deixa SOL-007, 009, 003, 011 e 005. O pedido novo vai para quem tem menos pedidos com Riscos | [21](evidencias/21-gestao-por-analista.png) |
-| 31 | **Quadro de Riscos:** quatro colunas, arrastar e mover pelo teclado | Colunas pela ordem da fila. Soltar registra; Aguardando documentos pede o motivo antes | Recebida 2, Em análise 4, Aguardando documentos 3, Concluída 3. SOL-009 solta em Em análise: "Registrado como EVT-016." SOL-002 solta em Aguardando documentos: abre a janela, recusa sem motivo, registra com motivo e devolve o foco ao cartão. O botão Mover faz o mesmo só com teclado. Na simulação, sem arrastar e sem Mover | [22](evidencias/22-riscos-quadro.png) |
+| 31 | **Quadro de Riscos:** quatro colunas, arrastar e mover pelo teclado | Colunas pela ordem da fila. Soltar registra; Aguardando documentos pede o motivo antes | Recebida 2, Em análise 4, Aguardando documentos 3, Concluída 3. SOL-009 solta em Em análise: "Registrado como EVT-016." SOL-002 solta em Aguardando documentos: abre a janela, recusa sem motivo, registra com motivo e devolve o foco ao cartão. O botão Mover faz o mesmo só com teclado. Na simulação, sem arrastar e sem Mover. Clicar no cartão abre o pedido numa janela, com mudança de etapa e conversa, e o quadro continua atrás | [22](evidencias/22-riscos-quadro.png) |
+| 32 | **Documentos na abertura:** escolher o tipo, anexar `balanco-2025.pdf` e enviar | O formulário diz o que o tipo costuma pedir; o arquivo vai com o pedido | A lista muda com o tipo (Crédito novo pede contrato social; Renovação, não). Trocar a empresa depois não apaga o arquivo. A confirmação diz "1 documento enviado: balanco-2025.pdf", e em Riscos a conversa da SOL-013 começa com "Documentos enviados na abertura.". Um `.xlsx` é recusado pelo nome e nada é gravado | [23](evidencias/23-cadastro-com-documentos.png) |
+| 33 | **Pedido de outro gerente:** COM-01 escolhe a Empresa Ficticia 01, que tem dois pedidos do COM-02 | Vê a situação, não o conteúdo | "SOL-001 · Em análise · aberto por COM-02 · analista RIS-01", sem botão para abrir. Como COM-02, os mesmos pedidos abrem com descrição, conversa e documentos | teste "ao escolher a empresa, o formulário mostra a situação…" |
 
 ## Os testes acusam quando a regra quebra?
 
@@ -109,6 +111,8 @@ Teste que passa não prova muito se continuar passando com a regra errada. O com
 | Previsão conta só a fila do mesmo analista | Conta a fila de todos | 4 |
 | Devolver para análise exige anexo | Anexo deixa de ser exigido | 1 |
 | O documento do Comercial devolve o pedido para quem pediu | Volta sempre para RIS-01 | 1 |
+| Documento da abertura passa pela regra dos anexos | Validação removida | 1 |
+| Documento da abertura entra na conversa do pedido novo | Mensagem não é criada | 1 |
 | Pedido novo segue as mesmas regras da carga, atraso inclusive | Pedidos novos ficam fora da conta | 8 |
 | Identificador novo vem do maior número já usado | Passa a contar os registros | 1 |
 | Número de evento descartado na carga não é reaproveitado | Passa a olhar só os eventos aproveitados | 1 |

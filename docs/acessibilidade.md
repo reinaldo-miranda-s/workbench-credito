@@ -6,7 +6,7 @@ As telas foram construídas com a WCAG 2.2, níveis A e AA, como requisito. Este
 
 | Meio | O que cobre |
 |---|---|
-| axe-core, dentro dos testes de interface | 20 estados: as três telas, formulário com erros, aviso de pedidos em aberto, confirmação de pedido, busca sem resultado, pendência sem motivo, mudança registrada, erro de anexo na conversa, o quadro, a janela de mover, a pendência no cartão do Comercial, o envio de documentos, lista filtrada, as três janelas (consulta, dados e data), o pedido de confirmação antes de apagar e a simulação de data. Regras WCAG 2.0, 2.1 e 2.2, níveis A e AA, mais as de boa prática. Nenhuma violação |
+| axe-core, dentro dos testes de interface | 21 estados: as três telas, formulário com erros, aviso de pedidos em aberto com a lista de documentos, confirmação de pedido, busca sem resultado, pendência sem motivo, mudança registrada, erro de anexo na conversa, o quadro, a janela de mover, o pedido aberto pelo quadro, a pendência no cartão do Comercial, o envio de documentos, lista filtrada, as três janelas (consulta, dados e data), o pedido de confirmação antes de apagar e a simulação de data. Regras WCAG 2.0, 2.1 e 2.2, níveis A e AA, mais as de boa prática. Nenhuma violação |
 | Teste só com teclado | Abre um pedido, registra uma pendência e confere na Gestão sem usar o mouse, verificando onde o foco está a cada passo |
 | Árvore de acessibilidade do navegador | O que o leitor de tela recebe como "inválido", antes e depois de um envio recusado |
 | Teste em 320 px | As três telas não rolam para os lados, e a ordem do Tab é a ordem da tela |

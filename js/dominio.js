@@ -9,6 +9,15 @@ var Dominio = (function () {
   const TIPOS = ['NOVA_ANALISE', 'REVISAO', 'ATUALIZACAO'];
   const PRIORIDADES = ['NORMAL', 'ALTA'];
 
+  // O que Riscos costuma pedir em cada tipo. A planilha não traz essa lista: é hipótese
+  // do README e pergunta de descoberta. Na abertura é aviso, não exigência.
+  const TEXTO_DOCUMENTOS_NA_ABERTURA = 'Documentos enviados na abertura.';
+  const DOCUMENTOS_POR_TIPO = {
+    NOVA_ANALISE: ['Contrato social e última alteração', 'Balanço e DRE dos dois últimos exercícios', 'Faturamento dos últimos 12 meses', 'Relação de endividamento bancário'],
+    REVISAO: ['Balancete recente', 'Faturamento dos últimos 12 meses', 'Relação de endividamento bancário', 'Garantias propostas, se mudarem'],
+    ATUALIZACAO: ['Balanço e DRE do último exercício', 'Faturamento dos últimos 12 meses', 'Relação de endividamento bancário'],
+  };
+
   const ROTULOS = {
     RECEBIDA: 'Recebida',
     EM_ANALISE: 'Em análise',
@@ -449,13 +458,24 @@ var Dominio = (function () {
 
     if (!comercial_id) erros.comercial_id = 'Escolha o perfil comercial.';
 
+    const anexos = campos.anexos || [];
+    const erroDosAnexos = erroNosAnexos(anexos);
+    if (erroDosAnexos) erros.anexos = erroDosAnexos;
+
     if (Object.keys(erros).length) return { erros };
 
     const ids = carga.solicitacoes.concat(registros.solicitacoes).map((s) => s.solicitacao_id);
     const lista = situacaoDasSolicitacoes(carga, registros, dataReferencia);
+    const solicitacao_id = proximoId('SOL', ids);
+    // Os documentos que já vão junto abrem a conversa do pedido.
+    const mensagem = anexos.length ? novaMensagem(registros, {
+      solicitacao_id, data: dataReferencia, autor: comercial_id, papel: 'COMERCIAL',
+      texto: TEXTO_DOCUMENTOS_NA_ABERTURA, anexos,
+    }) : undefined;
     return {
+      mensagem,
       solicitacao: {
-        solicitacao_id: proximoId('SOL', ids),
+        solicitacao_id,
         empresa_id,
         tipo: campos.tipo,
         descricao,
@@ -595,6 +615,8 @@ var Dominio = (function () {
   return {
     ETAPAS,
     TIPOS,
+    DOCUMENTOS_POR_TIPO,
+    TEXTO_DOCUMENTOS_NA_ABERTURA,
     PRIORIDADES,
     rotulo,
     normalizarId,

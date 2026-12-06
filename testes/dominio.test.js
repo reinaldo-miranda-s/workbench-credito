@@ -775,3 +775,31 @@ describe('Conversa e anexos', () => {
     assert.ok(r.erros.solicitacao_id);
   });
 });
+
+describe('Documentos na abertura', () => {
+  const balanco = { nome: 'balanco-2025.pdf', tipo: 'application/pdf', tamanho: 1000 };
+
+  test('cada tipo de solicitação tem a sua lista de documentos', () => {
+    for (const tipo of D.TIPOS) assert.ok(D.DOCUMENTOS_POR_TIPO[tipo].length >= 3, tipo);
+  });
+
+  test('os documentos enviados na abertura entram na conversa do pedido novo, em nome de quem abriu', () => {
+    const r = abrir(semRegistros(), { ...pedidoValido, anexos: [balanco] });
+    assert.equal(r.mensagem.solicitacao_id, r.solicitacao.solicitacao_id);
+    assert.deepEqual([r.mensagem.papel, r.mensagem.autor, r.mensagem.data, r.mensagem.texto],
+      ['COMERCIAL', 'COM-02', REF, 'Documentos enviados na abertura.']);
+    assert.equal(r.mensagem.anexos[0].nome, 'balanco-2025.pdf');
+  });
+
+  test('sem documento o pedido abre do mesmo jeito, e nada entra na conversa', () => {
+    const r = abrir(semRegistros());
+    assert.ok(r.solicitacao);
+    assert.equal(r.mensagem, undefined);
+  });
+
+  test('documento fora de PDF, PNG ou JPG é recusado junto com os outros erros', () => {
+    const r = abrir(semRegistros(), { ...pedidoValido, descricao: '', anexos: [{ nome: 'planilha.xlsx', tipo: 'application/vnd.ms-excel', tamanho: 10 }] });
+    assert.equal(r.erros.anexos, 'planilha.xlsx não foi aceito. Envie PDF, PNG ou JPG.');
+    assert.ok(r.erros.descricao);
+  });
+});

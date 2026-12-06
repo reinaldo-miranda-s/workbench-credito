@@ -63,6 +63,7 @@ var Telas = (function () {
     { nome: 'descricao', id: 'pedido-descricao' },
     { nome: 'prioridade', id: 'prioridade-' + D.PRIORIDADES[0] },
     { nome: 'prazo_desejado', id: 'pedido-prazo' },
+    { nome: 'anexos', id: 'pedido-anexos' },
   ];
 
   // ---------- Peças pequenas ----------
@@ -250,7 +251,7 @@ var Telas = (function () {
 
     return `
       <h2 id="titulo-pedido">Nova solicitação</h2>
-      <p class="dica">Todos os campos são obrigatórios.</p>
+      <p class="dica">Todos os campos são obrigatórios, menos os documentos.</p>
       <form id="form-pedido" novalidate>
         ${resumoDeErros(erros, CAMPOS_DO_PEDIDO)}
         <div class="${classe('empresa_id')}">
@@ -260,7 +261,7 @@ var Telas = (function () {
             <option value="">Selecione a empresa</option>
             ${foto.carga.empresas.map((emp) => `<option value="${esc(emp.empresa_id)}"${emp.empresa_id === rascunho.empresa_id ? ' selected' : ''}>${esc(emp.nome_fantasia)}</option>`).join('')}
           </select>
-          <div id="dica-empresa">${dicaDaEmpresa(foto, rascunho.empresa_id)}</div>
+          <div id="dica-empresa">${dicaDaEmpresa(foto, rascunho.empresa_id, tela.perfilComercial)}</div>
         </div>
 
         ${grupoDeOpcoes('tipo', 'Tipo', D.TIPOS, rascunho.tipo, erros.tipo, 'Crédito novo: empresa ainda sem limite. Revisão de limite: mudar valor, prazo ou garantia do limite atual. Renovação: análise periódica com documentos novos.')}
@@ -282,11 +283,18 @@ var Telas = (function () {
           </div>
         </div>
 
+        <div class="${classe('anexos')}">
+          <label for="pedido-anexos">Documentos <span class="marca-campo">(opcional)</span></label>
+          <div class="documentos" id="documentos-necessarios">${documentosNecessarios(rascunho.tipo)}</div>
+          <p class="dica" id="dica-pedido-anexos">Enviar agora evita que o pedido volte para você parado em Aguardando documentos. PDF, PNG ou JPG, até 1 MB cada. Se o envio for recusado, escolha os arquivos de novo.</p>
+          ${erroDoCampo(erros.anexos, 'pedido-anexos')}
+          <input type="file" id="pedido-anexos" name="anexos" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"${invalido(erros.anexos)}${descritoPor('documentos-necessarios', 'dica-pedido-anexos', erros.anexos && 'erro-pedido-anexos')}>
+        </div>
+
         <div class="previsao-do-pedido" id="previsao-do-pedido" aria-live="polite">${previsaoDoPedido(foto, rascunho)}</div>
 
         <div class="envio">
           <button type="submit" class="botao botao--principal" id="enviar-pedido">Enviar solicitação</button>
-          <p>Abre em <strong>${data(foto.dataDaBase)}</strong> como <strong>${esc(tela.perfilComercial)}</strong>.</p>
         </div>
       </form>`;
   }
@@ -303,18 +311,41 @@ var Telas = (function () {
       ${depoisDoPrazo ? '<p class="dica dica--atencao">O prazo desejado é antes da previsão. Se a data não pode mudar, combine com Riscos pela conversa do pedido.</p>' : ''}`;
   }
 
-  // A mesma empresa pode ter vários pedidos, e eles não se misturam. O aviso só
-  // evita abrir em dobro sem querer.
-  function dicaDaEmpresa(foto, empresaId) {
+  // O que Riscos costuma pedir para o tipo escolhido. Muda junto com o tipo.
+  function documentosNecessarios(tipo) {
+    const lista = D.DOCUMENTOS_POR_TIPO[tipo];
+    if (!lista) return '<p class="dica">Escolha o tipo para ver os documentos que Riscos costuma pedir.</p>';
+    return '<p class="dica">Para ' + esc(D.rotulo(tipo).toLowerCase()) + ', Riscos costuma pedir:</p>' +
+      '<ul>' + lista.map((d) => '<li>' + esc(d) + '</li>').join('') + '</ul>';
+  }
+
+  // A mesma empresa pode ter vários pedidos, e eles não se misturam. O aviso evita abrir
+  // em dobro sem querer. Pedido de outro gerente aparece só com a situação: descrição,
+  // conversa e documentos ficam com quem abriu.
+  function dicaDaEmpresa(foto, empresaId, perfil) {
     const emAberto = foto.lista.filter((s) => s.aberta && s.empresa_id === empresaId);
     if (!emAberto.length) return '';
     // Três bastam para conferir; uma lista de dezenas viraria dezenas de paradas de Tab.
     const mostrados = emAberto.slice(0, 3);
     const resto = emAberto.length - mostrados.length;
+    const codigo = (s) => (s.comercial_id === perfil
+      ? `<button type="button" class="link" id="aberto-${esc(s.solicitacao_id)}" data-acao="ver" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">${esc(s.solicitacao_id)}</button>`
+      : '<strong>' + esc(s.solicitacao_id) + '</strong>');
+    const dono = (s) => (s.comercial_id === perfil ? 'seu pedido' : 'aberto por ' + esc(s.comercial_id));
     return `
-      <p class="dica dica--atencao">Esta empresa já tem ${plural(emAberto.length, 'pedido em aberto', 'pedidos em aberto')}:
-        ${mostrados.map((s) => `<button type="button" class="link" id="aberto-${esc(s.solicitacao_id)}" data-acao="ver" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">${esc(s.solicitacao_id)}</button> (${esc(D.rotulo(s.etapa))})`).join(', ')}${resto ? ' e mais ' + resto : ''}.
-        Confira antes de abrir outro.</p>`;
+      <div class="dica dica--atencao">
+        <p>Esta empresa já tem ${plural(emAberto.length, 'pedido em aberto', 'pedidos em aberto')}:</p>
+        <ul class="situacoes">
+          ${mostrados.map((s) => `<li>${codigo(s)} · ${esc(D.rotulo(s.etapa))} · ${dono(s)} · analista ${esc(s.responsavel || 'a definir')}</li>`).join('')}
+        </ul>
+        <p>${resto ? 'E mais ' + resto + '. ' : ''}Confira antes de abrir outro.</p>
+      </div>`;
+  }
+
+  function documentosDaAbertura(s) {
+    const m = s.mensagens.find((x) => x.texto === D.TEXTO_DOCUMENTOS_NA_ABERTURA);
+    if (!m) return '<p class="apagado">Nenhum documento foi junto. Se Riscos precisar, o pedido volta para você.</p>';
+    return '<p>' + plural(m.anexos.length, 'documento enviado', 'documentos enviados') + ': ' + m.anexos.map((a) => esc(a.nome)).join(', ') + '.</p>';
   }
 
   function confirmacaoDoPedido(s, foto) {
@@ -326,6 +357,7 @@ var Telas = (function () {
         </h2>
         <p>${esc(nomeDaEmpresa(s))}, ${esc(D.rotulo(s.tipo).toLowerCase())}. Entrou na fila de Riscos como <strong>${esc(D.rotulo(s.etapa))}</strong>${s.atrasada ? ', já em atraso: o prazo desejado é anterior à data de abertura' : ''}.</p>
         <p class="apagado">Daqui em diante é com ${esc(s.responsavel)}, de Riscos. Se faltar documento, o pedido volta para você com o motivo, em "Minhas solicitações", e você responde pela conversa do pedido.</p>
+        ${documentosDaAbertura(s)}
         <dl class="ficha">
           <div><dt>Aberta em</dt><dd>${data(s.data_abertura)} por ${esc(s.comercial_id)}</dd></div>
           <div><dt>Prazo desejado</dt><dd>${prazo(s)}</dd></div>
@@ -477,7 +509,7 @@ var Telas = (function () {
     const id = esc(s.solicitacao_id);
     return `
       <li class="cartao-quadro${s.atrasada ? ' cartao-quadro--atrasado' : ''}" id="cartao-${id}" data-id="${id}"${podeMover ? ' draggable="true"' : ''}>
-        <a class="cartao-quadro__link" href="${rota(s.solicitacao_id)}"><span class="codigo">${id}</span> <strong>${esc(nomeDaEmpresa(s))}</strong></a>
+        <a class="cartao-quadro__link" id="abrir-${id}" href="${rota(s.solicitacao_id)}" data-acao="abrir-no-quadro" data-id="${id}" aria-haspopup="dialog"><span class="codigo">${id}</span> <strong>${esc(nomeDaEmpresa(s))}</strong></a>
         <span class="cartao-quadro__base">${esc(s.responsavel || 'Sem analista')} · prazo ${prazo(s)}</span>
         ${s.comQuem === 'RISCOS' ? '<span class="cartao-quadro__base">resposta ' + previsao(s, foto) + '</span>' : ''}
         ${s.pendencia ? '<span class="cartao-quadro__base">falta: ' + esc(s.pendencia.motivo) + '</span>' : ''}
@@ -602,7 +634,6 @@ var Telas = (function () {
 
         <div class="envio">
           <button type="submit" class="botao botao--principal" id="registrar">Registrar mudança</button>
-          <p>Entra no histórico com a data <strong>${data(foto.dataDaBase)}</strong> e o perfil <strong>${esc(tela.perfilRiscos)}</strong>.</p>
         </div>
       </form>`;
   }
@@ -908,6 +939,24 @@ var Telas = (function () {
       </div>`;
   }
 
+  // O pedido aberto a partir do quadro: o mesmo que a fila mostra ao lado, numa janela.
+  function dialogoDoPedido(foto, tela) {
+    const s = foto.lista.find((x) => x.solicitacao_id === tela.dialogo.id);
+    if (!s) return dialogoDeConsulta(foto, tela);
+    return `
+      <div class="dialogo__dentro dialogo__dentro--largo">
+        <button type="button" class="botao botao--discreto dialogo__fechar" id="fechar-dialogo-topo" data-acao="fechar-dialogo">Fechar</button>
+        ${ficha(s, foto, 'titulo-dialogo')}
+        ${formularioDeMudanca(s, foto, tela)}
+        ${conversa(s, foto, tela, { papel: 'RISCOS', autor: tela.perfilRiscos })}
+        ${historico(s)}
+        <div class="acoes">
+          <a class="botao" id="abrir-na-fila" href="${rota(s.solicitacao_id)}">Abrir na fila</a>
+          <button type="button" class="botao botao--discreto" id="fechar-dialogo" data-acao="fechar-dialogo">Fechar</button>
+        </div>
+      </div>`;
+  }
+
   // Mover pelo quadro: o mesmo formulário de etapa da fila, com as mesmas regras.
   function dialogoDeMover(foto, tela) {
     const s = foto.lista.find((x) => x.solicitacao_id === tela.dialogo.id);
@@ -952,10 +1001,12 @@ var Telas = (function () {
     riscos,
     resultadoDaFila,
     previsaoDoPedido,
+    dicaDaEmpresa,
+    documentosNecessarios,
     gestao,
     relogio,
     faixaDeSimulacao,
     avisoDeArmazenamento,
-    dialogos: { data: dialogoDeData, dados: dialogoDeDados, consulta: dialogoDeConsulta, mover: dialogoDeMover },
+    dialogos: { data: dialogoDeData, dados: dialogoDeDados, consulta: dialogoDeConsulta, mover: dialogoDeMover, pedido: dialogoDoPedido },
   };
 })();
