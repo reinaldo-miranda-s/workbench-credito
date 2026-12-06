@@ -50,7 +50,9 @@ function abrir(registros, campos = pedidoValido, referencia = REF) {
   return resultado;
 }
 function mudar(registros, dados, referencia = REF) {
-  const resultado = D.registrarEtapa({ motivo: '', riscos_id: 'RIS-01', ...dados }, contexto(registros, referencia));
+  // Concluir exige resultado e parecer; os testes que só querem o pedido concluído usam estes.
+  const parecer = dados.etapa === 'CONCLUIDA' ? { decisao: 'APROVADO', motivo: 'Análise concluída.' } : {};
+  const resultado = D.registrarEtapa({ motivo: '', riscos_id: 'RIS-01', ...parecer, ...dados }, contexto(registros, referencia));
   if (resultado.evento) registros.eventos.push(resultado.evento);
   return resultado;
 }
@@ -409,7 +411,7 @@ describe('Novo pedido', () => {
     );
     const ctx = { carga: comBuracos, registros: semRegistros(), dataReferencia: REF };
     assert.equal(D.abrirSolicitacao(pedidoValido, ctx).solicitacao.solicitacao_id, 'SOL-021');
-    assert.equal(D.registrarEtapa({ solicitacao_id: 'SOL-003', etapa: 'CONCLUIDA', riscos_id: 'RIS-01' }, ctx).evento.evento_id, 'EVT-091');
+    assert.equal(D.registrarEtapa({ solicitacao_id: 'SOL-003', etapa: 'CONCLUIDA', decisao: 'APROVADO', motivo: 'Ok.', riscos_id: 'RIS-01' }, ctx).evento.evento_id, 'EVT-091');
   });
 
   test('prazo no próprio dia da abertura é aceito e não nasce atrasado', () => {
@@ -665,6 +667,126 @@ describe('Previsão de resposta', () => {
 
   test('sem prazo informado, o pedido novo entra no fim da fila', () => {
     assert.equal(D.previsaoParaNovo(situacao(), ANALISTAS, REF, { prazo_desejado: '', prioridade: 'NORMAL' }).naFrente, 2);
+  });
+});
+
+describe('Parecer ao concluir e reabertura', () => {
+  const concluir = (registros, dados = {}) => mudar(registros, {
+    solicitacao_id: 'SOL-001', etapa: 'CONCLUIDA', decisao: 'NEGADO', motivo: 'Endividamento acima do limite da política.', ...dados,
+  });
+
+  test('concluir exige o resultado: aprovado, aprovado com ressalvas ou negado', () => {
+    assert.equal(concluir(semRegistros(), { decisao: '' }).erros.decisao, 'Escolha o resultado da análise.');
+    assert.ok(concluir(semRegistros(), { decisao: 'TALVEZ' }).erros.decisao);
+    for (const decisao of D.DECISOES) assert.ok(concluir(semRegistros(), { decisao }).evento, decisao);
+  });
+
+  test('concluir exige o parecer escrito, e outras etapas continuam sem exigir', () => {
+    assert.equal(concluir(semRegistros(), { motivo: '' }).erros.motivo, 'Escreva o parecer: o que foi analisado e por que esse resultado.');
+    assert.ok(mudar(semRegistros(), { solicitacao_id: 'SOL-001', etapa: 'RECEBIDA' }).evento);
+  });
+
+  test('o resultado fica no evento, o parecer vai para a conversa e a análise pode seguir anexada', () => {
+    const registros = semRegistros();
+    const r = concluir(registros, { anexos: [pdf('parecer-credito.pdf')] });
+    assert.equal(r.evento.decisao, 'NEGADO');
+    assert.equal(r.mensagem.evento_id, r.evento.evento_id);
+    assert.equal(r.mensagem.texto, 'Endividamento acima do limite da política.');
+    assert.equal(r.mensagem.anexos[0].nome, 'parecer-credito.pdf');
+    const s = pedido('SOL-001', registros);
+    assert.deepEqual([s.etapa, s.decisao, s.parecer], ['CONCLUIDA', 'NEGADO', 'Endividamento acima do limite da política.']);
+  });
+
+  test('decisão só vale em Concluída: nas outras etapas não é gravada', () => {
+    const r = mudar(semRegistros(), { solicitacao_id: 'SOL-001', etapa: 'RECEBIDA', decisao: 'NEGADO' });
+    assert.equal(r.evento.decisao, undefined);
+  });
+
+  test('os pedidos concluídos da planilha não têm resultado, e não podem ser reabertos', () => {
+    const s = pedido('SOL-004', semRegistros());
+    assert.deepEqual([s.etapa, s.decisao, s.reabrivel], ['CONCLUIDA', undefined, false]);
+  });
+
+  test('negado e aprovado com ressalvas podem ser reabertos; aprovado não', () => {
+    for (const [decisao, pode] of [['NEGADO', true], ['APROVADO_COM_RESSALVAS', true], ['APROVADO', false]]) {
+      const registros = semRegistros();
+      concluir(registros, { decisao });
+      assert.equal(pedido('SOL-001', registros).reabrivel, pode, decisao);
+    }
+  });
+
+  test('o Comercial anexa documentos num pedido negado e ele volta para Em análise, com o mesmo analista', () => {
+    const registros = semRegistros();
+    concluir(registros);
+    const r = falar(registros, { solicitacao_id: 'SOL-001', autor: 'COM-02', papel: 'COMERCIAL', anexos: [pdf('balanco-novo.pdf')], devolver: true });
+    assert.equal(r.evento.etapa, 'EM_ANALISE');
+    assert.equal(r.evento.riscos_id, 'RIS-01');
+    assert.match(r.evento.motivo, /^Pedido reaberto pelo Comercial: balanco-novo\.pdf/);
+    const s = pedido('SOL-001', registros);
+    assert.deepEqual([s.etapa, s.decisao, s.reabrivel, s.aberta], ['EM_ANALISE', undefined, false, true]);
+  });
+
+  test('pedido aprovado, ou concluído sem resultado, não pode ser reaberto', () => {
+    const aprovado = semRegistros();
+    concluir(aprovado, { decisao: 'APROVADO' });
+    assert.ok(falar(aprovado, { solicitacao_id: 'SOL-001', autor: 'COM-02', papel: 'COMERCIAL', anexos: [pdf()], devolver: true }).erros.solicitacao_id);
+    assert.ok(falar(semRegistros(), { solicitacao_id: 'SOL-004', autor: 'COM-02', papel: 'COMERCIAL', anexos: [pdf()], devolver: true }).erros.solicitacao_id);
+  });
+
+  test('reabrir exige o documento novo, como devolver depois de uma pendência', () => {
+    const registros = semRegistros();
+    concluir(registros);
+    const r = falar(registros, { solicitacao_id: 'SOL-001', autor: 'COM-02', papel: 'COMERCIAL', texto: 'Mandei por e-mail', devolver: true });
+    assert.match(r.erros.anexos, /Anexe o documento/);
+  });
+});
+
+describe('Notificações do Comercial', () => {
+  const lista = (registros) => D.situacaoDasSolicitacoes(carga, registros, REF);
+  const doComercial = (registros, id = 'COM-02', lidas = []) => D.notificacoesDoComercial(lista(registros), id, lidas);
+
+  test('só aparecem avisos dos pedidos do próprio perfil', () => {
+    const registros = semRegistros();
+    mudar(registros, { solicitacao_id: 'SOL-001', etapa: 'AGUARDANDO_DOCUMENTOS', motivo: 'Falta o balanço' });
+    assert.ok(doComercial(registros, 'COM-02').some((n) => n.id === 'EVT-091' || n.solicitacao_id === 'SOL-001'));
+    assert.ok(doComercial(registros, 'COM-03').every((n) => n.solicitacao_id !== 'SOL-001'));
+  });
+
+  test('pendência e conclusão viram avisos, e o que o próprio Comercial fez não', () => {
+    const registros = semRegistros();
+    const pend = mudar(registros, { solicitacao_id: 'SOL-001', etapa: 'AGUARDANDO_DOCUMENTOS', motivo: 'Falta o balanço' });
+    const conc = mudar(registros, { solicitacao_id: 'SOL-010', etapa: 'CONCLUIDA', decisao: 'NEGADO', motivo: 'Fora da política' });
+    falar(registros, { solicitacao_id: 'SOL-007', autor: 'COM-02', papel: 'COMERCIAL', anexos: [pdf()], devolver: true });
+    const avisos = doComercial(registros);
+    const p = avisos.find((n) => n.id === pend.evento.evento_id);
+    const c = avisos.find((n) => n.id === conc.evento.evento_id);
+    assert.deepEqual([p.tipo, p.texto, p.autor], ['PENDENCIA', 'Falta o balanço', 'RIS-01']);
+    assert.deepEqual([c.tipo, c.decisao, c.texto], ['CONCLUSAO', 'NEGADO', 'Fora da política']);
+    assert.ok(!avisos.some((n) => n.texto.startsWith('Documentos enviados pelo Comercial')), 'o próprio Comercial não se avisa');
+  });
+
+  test('mensagem de Riscos é aviso; a de Comercial não, e a que acompanha uma pendência não repete', () => {
+    const registros = semRegistros();
+    const m = falar(registros, { solicitacao_id: 'SOL-001', autor: 'RIS-01', papel: 'RISCOS', texto: 'Pode mandar até sexta?' });
+    falar(registros, { solicitacao_id: 'SOL-001', autor: 'COM-02', papel: 'COMERCIAL', texto: 'Mando amanhã' });
+    const avisos = doComercial(registros).filter((n) => n.tipo === 'MENSAGEM');
+    assert.deepEqual(avisos.map((n) => n.id), [m.mensagem.mensagem_id]);
+  });
+
+  test('o que veio da carga já nasce lido; o criado na aplicação nasce não lido até ser marcado', () => {
+    const registros = semRegistros();
+    assert.ok(doComercial(registros).every((n) => n.lida), 'carga toda lida');
+    const r = mudar(registros, { solicitacao_id: 'SOL-001', etapa: 'AGUARDANDO_DOCUMENTOS', motivo: 'Falta o balanço' });
+    assert.equal(doComercial(registros).find((n) => n.id === r.evento.evento_id).lida, false);
+    assert.equal(doComercial(registros, 'COM-02', [r.evento.evento_id]).find((n) => n.id === r.evento.evento_id).lida, true);
+  });
+
+  test('os mais recentes vêm primeiro', () => {
+    const registros = semRegistros();
+    mudar(registros, { solicitacao_id: 'SOL-001', etapa: 'AGUARDANDO_DOCUMENTOS', motivo: 'a' });
+    mudar(registros, { solicitacao_id: 'SOL-010', etapa: 'CONCLUIDA', decisao: 'APROVADO', motivo: 'b' });
+    const datas = doComercial(registros).map((n) => n.data);
+    assert.deepEqual(datas, datas.slice().sort().reverse());
   });
 });
 

@@ -39,7 +39,7 @@ var Armazenamento = (function () {
   function formaConhecida(guardado) {
     return Boolean(guardado) && guardado.versao === VERSAO &&
       Array.isArray(guardado.solicitacoes) && guardado.solicitacoes.every((s) => completo(s, CAMPOS_DA_SOLICITACAO) && extrasDoPedido(s)) &&
-      Array.isArray(guardado.eventos) && guardado.eventos.every((e) => completo(e, CAMPOS_DO_EVENTO)) &&
+      Array.isArray(guardado.eventos) && guardado.eventos.every((e) => completo(e, CAMPOS_DO_EVENTO) && (e.decisao === undefined || typeof e.decisao === 'string')) &&
       (guardado.mensagens === undefined || (Array.isArray(guardado.mensagens) &&
         guardado.mensagens.every((m) => completo(m, CAMPOS_DA_MENSAGEM) && Array.isArray(m.anexos))));
   }

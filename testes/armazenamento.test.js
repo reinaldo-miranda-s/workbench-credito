@@ -81,6 +81,7 @@ describe('Armazenamento', () => {
     ['uma mensagem sem texto', { versao: 1, solicitacoes: [], eventos: [], mensagens: [{ ...registros.mensagens[0], texto: null }] }],
     ['um pedido com valor em texto', { versao: 1, solicitacoes: [{ ...registros.solicitacoes[0], valor: '1.000' }], eventos: [] }],
     ['um pedido com garantias fora de lista', { versao: 1, solicitacoes: [{ ...registros.solicitacoes[0], garantias: 'AVAL' }], eventos: [] }],
+    ['um evento com resultado que não é texto', { versao: 1, solicitacoes: [], eventos: [{ ...registros.eventos[0], decisao: 3 }] }],
     ['uma mensagem com anexos fora de lista', { versao: 1, solicitacoes: [], eventos: [], mensagens: [{ ...registros.mensagens[0], anexos: 'x' }] }],
   ];
 

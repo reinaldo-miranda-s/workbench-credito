@@ -49,6 +49,10 @@ var Dominio = (function () {
 
   // Garantia proposta na abertura. "Sem garantia" é uma resposta, não a falta dela.
   const GARANTIAS = ['AVAL', 'RECEBIVEIS_CARTAO', 'DUPLICATAS', 'IMOVEL', 'VEICULOS', 'APLICACAO', 'SEM_GARANTIA'];
+  // Resultado da análise, registrado ao concluir. Negado e aprovado com ressalvas podem ser
+  // reabertos pelo Comercial com documentos novos; aprovado fecha o pedido.
+  const DECISOES = ['APROVADO', 'APROVADO_COM_RESSALVAS', 'NEGADO'];
+  const DECISOES_REABRIVEIS = ['APROVADO_COM_RESSALVAS', 'NEGADO'];
   const VALOR_MAXIMO = 10e9; // acima disso é quase sempre zero a mais
 
   const ROTULOS = {
@@ -67,6 +71,9 @@ var Dominio = (function () {
     CAPITAL: 'Capital',
     COLATERAL: 'Colateral',
     CONDICOES: 'Condições',
+    APROVADO: 'Aprovado',
+    APROVADO_COM_RESSALVAS: 'Aprovado com ressalvas',
+    NEGADO: 'Negado',
     AVAL: 'Aval ou fiança dos sócios',
     RECEBIVEIS_CARTAO: 'Recebíveis de cartão',
     DUPLICATAS: 'Duplicatas',
@@ -317,6 +324,10 @@ var Dominio = (function () {
     // Aberta é qualquer etapa diferente de Concluída. Atraso é aberta com prazo
     // anterior à referência; prazo igual não é atraso e prioridade não entra.
     const aberta = etapa !== 'CONCLUIDA';
+    // O resultado vale enquanto o pedido está concluído; reaberto, o histórico guarda o parecer antigo.
+    const decisao = !aberta && ultimoEvento && DECISOES.includes(ultimoEvento.decisao) ? ultimoEvento.decisao : undefined;
+    const parecer = decisao ? ultimoEvento.motivo : undefined;
+    const reabrivel = DECISOES_REABRIVEIS.includes(decisao);
     const atrasada = aberta && solicitacao.prazo_desejado < dataReferencia;
 
     // Com quem está o pedido: é o que separa trabalho de Riscos de espera por documento.
@@ -329,6 +340,7 @@ var Dominio = (function () {
       mensagens.find((m) => m.evento_id && m.evento_id === ultimoEvento.evento_id);
 
     return Object.assign({}, solicitacao, {
+      decisao, parecer, reabrivel,
       empresa,
       etapa,
       aberta,
@@ -615,8 +627,9 @@ var Dominio = (function () {
     if (!atual) return { erros: { solicitacao_id: 'Solicitação não encontrada.' } };
 
     const erros = {};
-    if (dados.devolver && (dados.papel !== 'COMERCIAL' || atual.etapa !== 'AGUARDANDO_DOCUMENTOS')) {
-      erros.solicitacao_id = 'Esta solicitação não está aguardando documentos do Comercial.';
+    const reabrindo = atual.etapa === 'CONCLUIDA' && atual.reabrivel;
+    if (dados.devolver && (dados.papel !== 'COMERCIAL' || (atual.etapa !== 'AGUARDANDO_DOCUMENTOS' && !reabrindo))) {
+      erros.solicitacao_id = 'Esta solicitação não está aguardando documentos do Comercial, nem pode ser reaberta.';
     }
     const erroDoAnexo = erroNosAnexos(anexos);
     if (erroDoAnexo) erros.anexos = erroDoAnexo;
@@ -631,7 +644,7 @@ var Dominio = (function () {
         solicitacao_id,
         data_evento: dataReferencia,
         etapa: 'EM_ANALISE',
-        motivo: 'Documentos enviados pelo Comercial: ' + anexos.map((a) => a.nome).join(', '),
+        motivo: (reabrindo ? 'Pedido reaberto pelo Comercial: ' : 'Documentos enviados pelo Comercial: ') + anexos.map((a) => a.nome).join(', '),
         situacao_evento: 'VIGENTE',
         riscos_id: atual.responsavel, // volta para quem pediu
         comercial_id: autor,
@@ -661,10 +674,18 @@ var Dominio = (function () {
     else if (dados.etapa === atual.etapa) erros.etapa = 'A solicitação já está em ' + rotulo(atual.etapa) + '.';
     else if (dados.etapa === 'AGUARDANDO_DOCUMENTOS' && !motivo) erros.motivo = 'Diga o que falta. Sem o motivo, o Comercial não sabe o que enviar.';
 
+    // Concluir é dar um resultado e dizer por quê.
+    const concluindo = dados.etapa === 'CONCLUIDA' && !erros.etapa;
+    if (concluindo) {
+      if (!DECISOES.includes(dados.decisao)) erros.decisao = 'Escolha o resultado da análise.';
+      if (!motivo) erros.motivo = 'Escreva o parecer: o que foi analisado e por que esse resultado.';
+    }
+
     if (!riscos_id) erros.riscos_id = 'Escolha o perfil de Riscos.';
 
-    // Anexo só acompanha a pendência: é o que mostra ao Comercial o que está errado.
-    const anexos = dados.etapa === 'AGUARDANDO_DOCUMENTOS' ? (dados.anexos || []) : [];
+    // Anexo acompanha a pendência (o que está errado) e o parecer (a análise feita).
+    const comAnexo = dados.etapa === 'AGUARDANDO_DOCUMENTOS' || dados.etapa === 'CONCLUIDA';
+    const anexos = comAnexo ? (dados.anexos || []) : [];
     const erroDoAnexo = erroNosAnexos(anexos);
     if (erroDoAnexo) erros.anexos = erroDoAnexo;
 
@@ -679,9 +700,10 @@ var Dominio = (function () {
       situacao_evento: 'VIGENTE',
       riscos_id,
     };
-    if (dados.etapa !== 'AGUARDANDO_DOCUMENTOS') return { evento };
+    if (dados.etapa === 'CONCLUIDA') evento.decisao = dados.decisao;
+    if (!comAnexo) return { evento };
 
-    // A pendência também entra na conversa do pedido, para o Comercial responder ali.
+    // A pendência e o parecer também entram na conversa do pedido, para o Comercial ler e responder ali.
     const mensagem = novaMensagem(registros, {
       solicitacao_id, data: dataReferencia, autor: riscos_id, papel: 'RISCOS', texto: motivo, anexos,
       evento_id: evento.evento_id,
@@ -689,13 +711,43 @@ var Dominio = (function () {
     return { evento, mensagem };
   }
 
+  // O que o Comercial quer saber sem abrir pedido por pedido: Riscos pediu documentos,
+  // concluiu a análise ou escreveu na conversa. Sai do histórico, não é gravado; só o que
+  // já foi lido fica guardado. O que veio da carga é passado e nasce lido.
+  function notificacoesDoComercial(lista, comercial_id, lidas) {
+    const jaLidas = lidas || [];
+    const avisos = [];
+    for (const s of lista) {
+      if (s.comercial_id !== comercial_id) continue;
+      for (const e of s.historico) {
+        // Só pendência e conclusão avisam; o que o próprio Comercial faz (devolver) é Em análise.
+        if (!e.aplicado || (e.etapa !== 'AGUARDANDO_DOCUMENTOS' && e.etapa !== 'CONCLUIDA')) continue;
+        avisos.push({
+          id: e.evento_id, data: soData(e.data_evento), solicitacao_id: s.solicitacao_id, autor: e.riscos_id,
+          tipo: e.etapa === 'CONCLUIDA' ? 'CONCLUSAO' : 'PENDENCIA', decisao: e.decisao, texto: e.motivo,
+          lida: e.origem === 'carga' || jaLidas.includes(e.evento_id),
+        });
+      }
+      for (const m of s.mensagens) {
+        if (m.papel !== 'RISCOS' || m.evento_id) continue;
+        avisos.push({
+          id: m.mensagem_id, data: soData(m.data), solicitacao_id: s.solicitacao_id, autor: m.autor,
+          tipo: 'MENSAGEM', texto: m.texto, lida: jaLidas.includes(m.mensagem_id),
+        });
+      }
+    }
+    return avisos.sort((a, b) => (a.data === b.data ? (a.id < b.id ? 1 : -1) : (a.data < b.data ? 1 : -1)));
+  }
+
   return {
     ETAPAS,
+    notificacoesDoComercial,
     TIPOS,
     DOCUMENTOS_POR_TIPO,
     CINCO_CS,
     MOTIVOS_FREQUENTES,
     GARANTIAS,
+    DECISOES,
     lerValor,
     formatarValor,
     TEXTO_DOCUMENTOS_NA_ABERTURA,

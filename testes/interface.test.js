@@ -116,7 +116,9 @@ async function enviarPedido(page, pedido = PEDIDO) {
 async function mudarEtapa(page, id, etapa, motivo) {
   await irPara(page, '#/riscos/' + id);
   await page.getByRole('radio', { name: etapa }).check();
-  if (motivo) await page.locator('#mudanca-motivo').fill(motivo);
+  // Concluir exige resultado e parecer; quem só quer o pedido concluído recebe estes.
+  if (etapa === 'Concluída') await page.getByRole('radio', { name: 'Aprovado', exact: true }).check();
+  if (motivo || etapa === 'Concluída') await page.locator('#mudanca-motivo').fill(motivo || 'Análise concluída.');
   await page.getByRole('button', { name: 'Registrar mudança' }).click();
 }
 
@@ -712,6 +714,114 @@ describe('Ajustes da revisão', () => {
   });
 });
 
+describe('Parecer ao concluir, reabertura e notificações', () => {
+  async function concluirComo(page, resultado, parecer = 'Endividamento acima do limite da política.') {
+    await irPara(page, '#/riscos/SOL-001');
+    await page.getByRole('radio', { name: 'Concluída' }).check();
+    await page.getByRole('radio', { name: resultado, exact: true }).check();
+    await page.locator('#mudanca-motivo').fill(parecer);
+    await page.getByRole('button', { name: 'Registrar mudança' }).click();
+  }
+  const cartaoDe = (page, codigo) => page.locator('.cartao', { has: page.locator('.codigo', { hasText: codigo }) });
+  const comoCom02 = async (page) => {
+    await irPara(page, '#/comercial');
+    await page.getByLabel('Perfil simulado').selectOption('COM-02');
+  };
+
+  test('concluir pede resultado e parecer, e aceita a análise em anexo', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    await page.getByRole('radio', { name: 'Concluída' }).check();
+    assert.equal(await page.locator('#decisao-APROVADO, #decisao-APROVADO_COM_RESSALVAS, #decisao-NEGADO').count(), 3);
+    await page.getByRole('button', { name: 'Registrar mudança' }).click();
+    assert.deepEqual(await page.locator('#form-mudanca .erro').allInnerTexts(), [
+      'Escolha o resultado da análise.',
+      'Escreva o parecer: o que foi analisado e por que esse resultado.',
+    ]);
+
+    await page.getByRole('radio', { name: 'Negado', exact: true }).check();
+    await page.locator('#mudanca-motivo').fill('Endividamento acima do limite da política.');
+    await page.getByLabel(/^Anexar a análise/).setInputFiles(arquivo('parecer-credito.pdf'));
+    await page.getByRole('button', { name: 'Registrar mudança' }).click();
+    const ficha = await texto(page.locator('.ficha'));
+    assert.match(ficha, /Resultado da análise ✕ Negado/);
+    assert.match(ficha, /Parecer de RIS-01 Endividamento acima do limite da política\./);
+    assert.match(await texto(page.locator('.mensagens li').first()), /registrou o parecer.*parecer-credito\.pdf/);
+    await captura(page, '35-parecer-da-analise');
+  });
+
+  test('o Comercial vê o resultado e reabre o pedido negado com documentos novos', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    await concluirComo(page, 'Negado');
+    await comoCom02(page);
+    const antes = await texto(cartaoDe(page, 'SOL-001'));
+    assert.match(antes, /Resultado: ✕ Negado/);
+    assert.match(antes, /RIS-01: Endividamento acima do limite da política\./);
+    await cartaoDe(page, 'SOL-001').getByRole('button', { name: /^Reabrir com documentos/ }).click();
+    await page.getByLabel(/^Anexos/).setInputFiles(arquivo('balanco-novo.pdf'));
+    await page.getByRole('button', { name: 'Enviar documentos e reabrir a análise' }).click();
+    await page.keyboard.press('Escape');
+    const depois = await texto(cartaoDe(page, 'SOL-001'));
+    assert.match(depois, /Em análise/);
+    assert.doesNotMatch(depois, /Resultado/);
+    await irPara(page, '#/riscos/SOL-001');
+    assert.match(await texto(page.locator('.historico')), /Pedido reaberto pelo Comercial: balanco-novo\.pdf/);
+  });
+
+  test('pedido aprovado não tem botão de reabrir', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    await concluirComo(page, 'Aprovado', 'Dentro da política.');
+    await comoCom02(page);
+    const cartao = cartaoDe(page, 'SOL-001');
+    assert.match(await texto(cartao), /Resultado: ✓ Aprovado/);
+    assert.equal(await cartao.getByRole('button', { name: /^Reabrir/ }).count(), 0);
+  });
+
+  test('o que espera o Comercial vem primeiro e em destaque', async () => {
+    const page = await abrir('#/comercial');
+    const primeiro = page.locator('.cartoes > li').first();
+    assert.match(await texto(primeiro), /SOL-003/);
+    assert.match(await texto(primeiro), /Sua vez/);
+    assert.equal(await page.locator('.cartao--sua-vez').count(), 1);
+  });
+
+  test('a central de notificações mostra o que Riscos fez, conta o que é novo e guarda o que foi lido', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    await mudarEtapa(page, 'SOL-001', 'Aguardando documentos', 'Falta o balanço de 2025');
+    await comoCom02(page);
+    const botao = page.locator('#abrir-notificacoes');
+    assert.match(await texto(botao), /Notificações.*1 não lida/);
+    await botao.click();
+    assert.equal(await texto(page.locator('#titulo-dialogo')), 'Notificações de COM-02');
+    assert.match(await texto(page.locator('.aviso--novo')), /RIS-01 pediu documentos de SOL-001 Novo Falta o balanço de 2025/);
+    await captura(page, '36-central-de-notificacoes');
+    await page.getByRole('button', { name: 'Marcar todas como lidas' }).click();
+    assert.equal(await page.locator('.aviso--novo').count(), 0);
+    await page.keyboard.press('Escape');
+    assert.equal(await texto(page.locator('#abrir-notificacoes')), 'Notificações');
+    await page.reload();
+    assert.equal(await texto(page.locator('#abrir-notificacoes')), 'Notificações', 'o que foi lido continua lido');
+  });
+
+  test('abrir o pedido pelo aviso marca só aquele aviso como lido', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    await mudarEtapa(page, 'SOL-001', 'Aguardando documentos', 'Falta o balanço');
+    await comoCom02(page);
+    await page.locator('#abrir-notificacoes').click();
+    await page.getByRole('button', { name: /^Abrir SOL-001/ }).first().click();
+    assert.match(await texto(page.locator('#titulo-dialogo')), /SOL-001/);
+    await page.keyboard.press('Escape');
+    assert.equal(await texto(page.locator('#abrir-notificacoes')), 'Notificações');
+  });
+
+  test('cada perfil tem os seus avisos', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    await mudarEtapa(page, 'SOL-001', 'Aguardando documentos', 'Falta o balanço');
+    await irPara(page, '#/comercial');
+    await page.getByLabel('Perfil simulado').selectOption('COM-03');
+    assert.equal(await texto(page.locator('#abrir-notificacoes')), 'Notificações');
+  });
+});
+
 describe('Valor da operação e garantia proposta', () => {
   test('o valor digitado só com números vira dinheiro ao sair do campo', async () => {
     const page = await abrir();
@@ -869,6 +979,8 @@ describe('Quadro de Riscos', () => {
     assert.equal(await janelaAberta(page), true);
     assert.equal(await texto(page.locator('#titulo-dialogo')), 'Mover SOL-006');
     await page.getByRole('radio', { name: 'Concluída' }).check();
+    await page.getByRole('radio', { name: 'Aprovado', exact: true }).check();
+    await page.locator('#mudanca-motivo').fill('Análise concluída.');
     await page.getByRole('button', { name: 'Registrar mudança' }).click();
     assert.ok((await codigosDa(page, 'CONCLUIDA')).includes('SOL-006'));
     assert.equal(await focoEm(page), 'mover-SOL-006');
@@ -1272,7 +1384,10 @@ describe('Acessibilidade', () => {
 
     await irPara(page, '#/comercial');
     await page.getByLabel('Perfil simulado').selectOption('COM-02');
-    await conferir('Comercial com pendência no cartão');
+    await conferir('Comercial com pendência no cartão em destaque');
+    await page.locator('#abrir-notificacoes').click();
+    await conferir('Central de notificações');
+    await page.keyboard.press('Escape');
     await page.locator('#responder-SOL-001').click();
     await conferir('Comercial enviando documentos pela conversa');
     await page.keyboard.press('Escape');

@@ -29,7 +29,7 @@
   // ---------- Estado da tela ----------
 
   const RASCUNHO_VAZIO = { empresa_id: '', tipo: '', valor: '', garantias: [], descricao: '', prioridade: 'NORMAL', prazo_desejado: '' };
-  const MUDANCA_VAZIA = { id: null, etapa: '', motivo: '', erros: {} };
+  const MUDANCA_VAZIA = { id: null, etapa: '', decisao: '', motivo: '', erros: {} };
   const CONVERSA_VAZIA = { id: null, texto: '', erros: {} };
   const preferencias = armazenamento.preferencias.ler();
   function rascunhoGuardado(guardado) {
@@ -46,6 +46,7 @@
     dataSimulada: null,      // simulação de outro dia; só leitura e nunca gravada
     perfilComercial: umDe(preferencias.comercial, carga.perfis.comercial),
     perfilRiscos: umDe(preferencias.riscos, carga.perfis.riscos),
+    lidas: preferencias.lidas && typeof preferencias.lidas === 'object' ? preferencias.lidas : {}, // avisos já lidos, por perfil
     rascunho: rascunhoGuardado(preferencias.rascunho), // formulário de pedido
     erros: {},               // erros do último envio do pedido, um por campo
     enviada: null,           // código do pedido que acabou de ser enviado
@@ -86,6 +87,7 @@
       riscos: tela.perfilRiscos,
       rascunho: tela.rascunho,
       vista: tela.vistaRiscos,
+      lidas: tela.lidas,
     }, mudancas));
   }
 
@@ -192,6 +194,16 @@
   // Se a pessoa trocou de tela antes do aviso sair, a lista já não existe e não há o que dizer.
   const anunciarRecorte = () => { if (document.getElementById('recorte')) anunciarTextoDe('recorte'); };
 
+  // ---------- Avisos ----------
+
+  const avisosDoPerfilAtual = () => D.notificacoesDoComercial(fotografia().lista, tela.perfilComercial, tela.lidas[tela.perfilComercial]);
+
+  function marcarLidas(ids) {
+    const ja = tela.lidas[tela.perfilComercial] || [];
+    tela.lidas = Object.assign({}, tela.lidas, { [tela.perfilComercial]: [...new Set(ja.concat(ids))] });
+    salvarPreferencias();
+  }
+
   // ---------- Diálogos ----------
 
   function abrirDialogo(tipo, id) {
@@ -249,8 +261,8 @@
   // O formulário de etapa sabe de qual pedido é (data-id). É isso que garante
   // que a mudança vale para o pedido que está na tela, e não para outro.
   function lerMudanca(form) {
-    const campos = lerFormulario(form, { etapa: '', motivo: '' });
-    return { id: form.dataset.id, etapa: campos.etapa, motivo: campos.motivo, erros: {} };
+    const campos = lerFormulario(form, { etapa: '', decisao: '', motivo: '' });
+    return { id: form.dataset.id, etapa: campos.etapa, decisao: campos.decisao, motivo: campos.motivo, erros: {} };
   }
 
   async function enviarPedido(form) {
@@ -329,7 +341,7 @@
     const mudanca = lerMudanca(form);
     const arquivos = arquivosDe(form);
     const dados = {
-      solicitacao_id: mudanca.id, etapa: mudanca.etapa, motivo: mudanca.motivo,
+      solicitacao_id: mudanca.id, etapa: mudanca.etapa, decisao: mudanca.decisao, motivo: mudanca.motivo,
       riscos_id: tela.perfilRiscos, anexos: descrever(arquivos),
     };
     let registros = armazenamento.ler();
@@ -496,6 +508,23 @@
     'abrir-data': () => abrirDialogo('data'),
     'abrir-dados': () => abrirDialogo('dados'),
     'ver': (el) => abrirDialogo('consulta', el.dataset.id),
+    'abrir-notificacoes': () => abrirDialogo('notificacoes'),
+    // Abrir o pedido a partir do aviso conta como ler esse aviso.
+    'abrir-aviso': (el) => {
+      marcarLidas([el.dataset.aviso]);
+      const voltarPara = tela.dialogo.voltarPara;
+      tela.dialogo = null;
+      elDialogo.close();
+      elDialogo.innerHTML = '';
+      abrirDialogo('consulta', el.dataset.id);
+      tela.dialogo.voltarPara = voltarPara;
+    },
+    'marcar-lidas': () => {
+      marcarLidas(avisosDoPerfilAtual().filter((n) => !n.lida).map((n) => n.id));
+      desenhar();
+      anunciar('Todos os avisos foram marcados como lidos.');
+      focar('fechar-dialogo');
+    },
     // Faixa do topo do Comercial: leva ao cartão do primeiro pedido parado.
     'ir-para-pendente': (el) => {
       const botao = document.getElementById('responder-' + el.dataset.id);

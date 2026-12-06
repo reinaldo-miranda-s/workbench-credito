@@ -19,6 +19,26 @@ const original = fs.readFileSync(path.join(RAIZ, DOMINIO), 'utf8');
 // de -> para: o trecho de dominio.js e como ele fica com a regra quebrada.
 const QUEBRAS = [
   {
+    regra: 'Concluir exige o resultado da análise',
+    de: "if (!DECISOES.includes(dados.decisao)) erros.decisao",
+    para: "if (false) erros.decisao",
+  },
+  {
+    regra: 'Concluir exige o parecer escrito',
+    de: "if (!motivo) erros.motivo = 'Escreva o parecer",
+    para: "if (false) erros.motivo = 'Escreva o parecer",
+  },
+  {
+    regra: 'Pedido aprovado não pode ser reaberto',
+    de: "const DECISOES_REABRIVEIS = ['APROVADO_COM_RESSALVAS', 'NEGADO'];",
+    para: "const DECISOES_REABRIVEIS = ['APROVADO', 'APROVADO_COM_RESSALVAS', 'NEGADO'];",
+  },
+  {
+    regra: 'Aviso que veio da carga nasce lido',
+    de: "lida: e.origem === 'carga' || jaLidas.includes(e.evento_id),",
+    para: "lida: jaLidas.includes(e.evento_id),",
+  },
+  {
     regra: 'Pedido novo sem valor da operação não abre',
     de: "if (!String(campos.valor == null ? '' : campos.valor).trim()) erros.valor",
     para: "if (false) erros.valor",
