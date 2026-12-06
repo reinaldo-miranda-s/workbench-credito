@@ -290,7 +290,7 @@ var Telas = (function () {
           <div class="documentos" id="documentos-necessarios">${documentosNecessarios(rascunho.tipo)}</div>
           <p class="dica" id="dica-pedido-anexos">PDF, PNG ou JPG, até 1 MB cada.</p>
           ${erroDoCampo(erros.anexos, 'pedido-anexos')}
-          <input type="file" id="pedido-anexos" name="anexos" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"${invalido(erros.anexos)}${descritoPor('documentos-necessarios', 'dica-pedido-anexos', erros.anexos && 'erro-pedido-anexos')}>
+          ${entradaDeArquivo('pedido-anexos', invalido(erros.anexos) + descritoPor('documentos-necessarios', 'dica-pedido-anexos', erros.anexos && 'erro-pedido-anexos'))}
         </div>
 
         <div class="previsao-do-pedido" id="previsao-do-pedido" aria-live="polite">${previsaoDoPedido(foto, rascunho)}</div>
@@ -405,7 +405,7 @@ var Telas = (function () {
     const mensagens = s.mensagens.length ? ' · ' + plural(s.mensagens.length, 'mensagem', 'mensagens') : '';
 
     return `
-      <li class="cartao${s.pendencia ? ' cartao--pendente' : ''}">
+      <li class="cartao">
         <div class="cartao__topo">
           <span class="codigo">${esc(s.solicitacao_id)}</span>
           <strong class="cartao__empresa">${esc(nomeDaEmpresa(s))}</strong>
@@ -468,7 +468,7 @@ var Telas = (function () {
         <section class="painel painel--fila" id="painel-da-fila" aria-labelledby="titulo-fila">
           <h2 id="titulo-fila">Fila</h2>
           <label class="rotulo" for="busca">Buscar por código ou empresa</label>
-          <input type="search" id="busca" value="${esc(tela.busca)}" autocomplete="off">
+          <div class="busca-campo"><input type="search" id="busca" value="${esc(tela.busca)}" autocomplete="off"></div>
           <div class="filtros" role="group" aria-label="Filtrar a fila">
             ${filtros.map((filtro) => chip('filtrar-riscos', filtro, foto.lista, tela.filtroRiscos, tela.perfilRiscos)).join('')}
           </div>
@@ -659,8 +659,26 @@ var Telas = (function () {
         <label for="${id}">${rotulo} <span class="marca-campo">(opcional)</span></label>
         <p class="dica" id="dica-${id}">${dica} PDF, PNG ou JPG, até 1 MB cada.</p>
         ${erroDoCampo(erro, id)}
-        <input type="file" id="${id}" name="anexos" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"${invalido(erro)}${descritoPor('dica-' + id, erro && 'erro-' + id)}>
+        ${entradaDeArquivo(id, invalido(erro) + descritoPor('dica-' + id, erro && 'erro-' + id))}
       </div>`;
+  }
+
+  // O campo de arquivo do navegador some atrás de um botão e de uma linha com os nomes,
+  // no desenho da aplicação. O campo continua lá, transparente por cima: clique, teclado e
+  // leitor de tela são os dele. A linha de nomes é só visual; app.js a atualiza na escolha.
+  function entradaDeArquivo(id, atributos) {
+    return `
+        <div class="arquivo">
+          <input type="file" id="${id}" name="anexos" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"${atributos}>
+          <span class="arquivo__botao" aria-hidden="true">Escolher arquivos</span>
+          <span class="arquivo__nomes" aria-hidden="true">${nomesDosArquivos([])}</span>
+        </div>`;
+  }
+
+  function nomesDosArquivos(arquivos) {
+    const nomes = Array.from(arquivos, (a) => a.name);
+    if (nomes.length === 0) return 'Nenhum arquivo escolhido';
+    return esc(nomes.length === 1 ? nomes[0] : `${nomes.length} arquivos: ${nomes.join(', ')}`);
   }
 
   // Conversa interna do pedido, entre Comercial e Riscos. "quem" diz em nome de quem a
@@ -673,7 +691,7 @@ var Telas = (function () {
     const marca = (m) => (m.evento_id ? '<span class="ressalva">' + (m.papel === 'COMERCIAL' ? 'devolveu para análise' : 'pediu documentos') + '</span>' : '');
 
     const mensagens = s.mensagens.slice().reverse().map((m) => `
-      <li class="mensagem mensagem--${m.papel === 'COMERCIAL' ? 'comercial' : 'riscos'}">
+      <li class="mensagem">
         <p class="mensagem__quem"><strong>${esc(m.autor)}</strong> <span class="apagado">${papel(m)} · ${data(m.data)}</span> ${marca(m)}</p>
         ${m.texto ? '<p class="mensagem__texto">' + esc(m.texto) + '</p>' : ''}
         ${listaDeAnexos(m.anexos, 'msg-')}
@@ -1016,6 +1034,7 @@ var Telas = (function () {
     previsaoDoPedido,
     dicaDaEmpresa,
     documentosNecessarios,
+    nomesDosArquivos,
     descricaoDoTipo: (tipo) => DESCRICAO_DO_TIPO[tipo] || '',
     gestao,
     relogio,

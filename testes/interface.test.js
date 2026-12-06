@@ -1319,7 +1319,10 @@ describe('Acessibilidade', () => {
 
     // Comercial abre o pedido.
     await tabAte('pedido-empresa');
+    // A lista abre com a seta, as setas andam pelas empresas e o Enter escolhe.
+    await tecla('ArrowDown');
     for (let i = 0; i < 4; i++) await tecla('ArrowDown');
+    await tecla('Enter');
     assert.equal(await page.locator('#pedido-empresa').inputValue(), 'EMP-004');
     await tabAte('tipo-NOVA_ANALISE');
     await tecla('ArrowRight');
@@ -1473,10 +1476,10 @@ describe('Acessibilidade', () => {
 
       assert.equal(await estilo('filtro-MEUS', 'outlineStyle'), 'none', 'filtro ligado e sem foco não tem contorno de foco');
       assert.notEqual(await estilo('filtro-MEUS', 'borderTopColor'), await estilo('filtro-TODAS', 'borderTopColor'), 'o filtro ligado se distingue pela borda');
-      // A barra do que está selecionado tem de existir só nele: nos outros ela fica da cor do fundo.
+      // O pedido aberto perde o fundo aqui: ganha borda, e só ele.
       const fundoDe = (seletor) => page.locator(seletor).evaluate((el) => getComputedStyle(el).backgroundColor);
-      assert.notEqual(await estilo('item-SOL-001', 'borderLeftColor'), await fundoDe('#painel-da-fila'), 'o pedido aberto tem barra lateral');
-      assert.equal(await estilo('item-SOL-002', 'borderLeftColor'), await fundoDe('#painel-da-fila'), 'os outros pedidos da fila não têm');
+      assert.equal(await estilo('item-SOL-001', 'borderTopStyle'), 'solid', 'o pedido aberto tem borda');
+      assert.equal(await estilo('item-SOL-002', 'borderTopStyle'), 'none', 'os outros pedidos da fila não têm');
       assert.notEqual(await estilo('area-riscos', 'borderBottomColor'), await fundoDe('.topo'), 'a área atual tem barra no menu');
       assert.equal(await estilo('area-gestao', 'borderBottomColor'), await fundoDe('.topo'), 'as outras áreas não têm');
       // Essa barra da cor do fundo não pode avançar sobre a linha que fecha o topo.

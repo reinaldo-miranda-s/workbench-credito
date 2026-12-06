@@ -204,21 +204,63 @@ select, textarea, input[type="date"], input[type="search"] {
   padding: 9px 12px; line-height: 1.45;
 }
 textarea { resize: vertical; display: block; }
+
+/* Lista de opções no desenho da aplicação (appearance: base-select, do Edge e do Chrome 135
+   em diante). O controle continua sendo um <select>: teclado, leitor de tela e envio do
+   formulário são os do navegador. Onde o recurso não existe, fica a lista nativa. */
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
+  select::picker-icon {
+    content: ""; width: 14px; height: 14px; background: var(--tinta-2);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; transition: rotate 0.15s;
+  }
+  select:open::picker-icon { rotate: 180deg; }
+  ::picker(select) {
+    background: var(--superficie); color: var(--tinta); border: 1px solid var(--linha);
+    border-radius: var(--raio); padding: 6px; margin-block: 6px;
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.16), 0 2px 6px rgb(0 0 0 / 0.08);
+    max-height: min(320px, 60vh);
+  }
+  option { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  option::checkmark { content: ""; width: 14px; height: 14px; order: 1; margin-left: auto; }
+  option:checked::checkmark { background: var(--link); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3.5 8.5 3 3 6-7' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+  option:hover, option:focus-visible { background: var(--realce); outline: none; }
+  option:checked { font-weight: 600; }
+  option[value=""] { color: var(--tinta-2); }
+}
+
+/* Data e busca: o ícone do navegador dá lugar a um no desenho da aplicação. O calendário que
+   abre continua sendo o do navegador, no tema da página. */
+input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer; opacity: 1; width: 16px; height: 16px; padding: 0;
+  background: var(--tinta-2); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2.5' y='3.5' width='11' height='10' rx='2' fill='none' stroke='black' stroke-width='1.4'/%3E%3Cpath d='M2.5 6.5h11M5.5 2v3M10.5 2v3' stroke='black' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") center / 16px no-repeat;
+}
+input[type="search"] { appearance: none; padding-left: 36px; position: relative; }
+.busca-campo { position: relative; }
+.busca-campo::before {
+  content: ""; position: absolute; left: 12px; top: 50%; translate: 0 -50%; width: 16px; height: 16px;
+  background: var(--tinta-2); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='7' cy='7' r='4.5' fill='none' stroke='black' stroke-width='1.5'/%3E%3Cpath d='m10.5 10.5 3 3' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; pointer-events: none; z-index: 1;
+}
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none; width: 16px; height: 16px; cursor: pointer;
+  background: var(--tinta-2); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 4 8 8m0-8-8 8' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 ::placeholder { color: var(--tinta-2); opacity: 1; }
 
-/* Erro: mensagem em texto, barra à esquerda e campo contornado. A cor só reforça. */
-.campo--erro { border-left: 4px solid var(--atraso); padding-left: 12px; }
+/* Erro: mensagem em texto e campo contornado. A cor só reforça. */
+.campo--erro .opcoes { box-shadow: 0 0 0 2px var(--atraso); }
 .campo--erro select, .campo--erro textarea, .campo--erro input[type="date"] { border: 2px solid var(--atraso); background: var(--atraso-fundo); }
 .erro { color: var(--atraso); font-size: var(--pequeno); font-weight: 600; margin-bottom: 6px; }
 
-.resumo-de-erros { background: var(--atraso-fundo); border-left: 4px solid var(--atraso); border-radius: 0 var(--raio) var(--raio) 0; padding: 12px 14px; margin-bottom: 18px; }
+.resumo-de-erros { background: var(--atraso-fundo); border-radius: var(--raio); padding: 12px 14px; margin-bottom: 18px; }
 .resumo-de-erros h3 { margin: 0 0 6px; }
 .resumo-de-erros ul { display: grid; gap: 4px; }
 .resumo-de-erros .link { color: var(--atraso); text-align: left; padding: 3px 0; }
 
 .dica { color: var(--tinta-2); font-size: var(--miudo); margin-bottom: 6px; }
 .campo > label + .dica, .campo > legend + .dica { margin-top: -2px; }
-.dica--atencao { border-left: 3px solid var(--documentos); padding-left: 8px; color: var(--tinta); margin: 8px 0 0; }
+.dica--atencao { color: var(--tinta); margin: 8px 0 0; }
 .painel > .dica { margin: -8px 0 14px; }
 
 .marca-campo { font-weight: 400; color: var(--tinta-2); }
@@ -269,7 +311,7 @@ textarea { resize: vertical; display: block; }
 .acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 20px; }
 
 .bloqueio {
-  background: var(--documentos-fundo); border-left: 4px solid var(--documentos); border-radius: 0 var(--raio) var(--raio) 0;
+  background: var(--documentos-fundo); border-radius: var(--raio);
   padding: 12px 14px; display: grid; gap: 10px; justify-items: start; margin: 4px 0 8px;
 }
 .ficha + .bloqueio { margin-top: 20px; }
@@ -307,7 +349,6 @@ textarea { resize: vertical; display: block; }
   background: var(--dentro); border-radius: 14px; padding: 14px 16px;
 }
 .cartao .acoes { margin-top: 2px; }
-.cartao--pendente { border-left: 4px solid var(--documentos); padding-left: 12px; }
 .cartao__topo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: 100%; }
 .cartao__empresa { flex: 1; min-width: 10ch; font-weight: 500; }
 .cartao__base { font-size: var(--miudo); color: var(--tinta-2); }
@@ -344,13 +385,13 @@ textarea { resize: vertical; display: block; }
 .painel--fila { padding-bottom: 8px; }
 .fila { margin: 8px -22px 0; border-top: 1px solid var(--linha); }
 .item {
-  display: grid; gap: 2px; padding: 11px 22px 11px 19px; border-left: 3px solid transparent;
+  display: grid; gap: 2px; padding: 11px 22px;
   border-bottom: 1px solid var(--linha); color: inherit; text-decoration: none;
 }
 .fila li:last-child .item { border-bottom: 0; }
 .item:hover { background: var(--realce); }
 .item:focus-visible { outline-offset: -2px; }
-.item[aria-current="true"] { background: var(--acao-claro); border-left-color: var(--link); }
+.item[aria-current="true"] { background: var(--acao-claro); }
 .item__topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; }
 .item__empresa { font-weight: 600; }
 .item__base { font-size: var(--miudo); color: var(--tinta-2); }
@@ -365,7 +406,7 @@ textarea { resize: vertical; display: block; }
 .ficha__larga { grid-column: 1 / -1; }
 
 .pendencia {
-  background: var(--documentos-fundo); border-left: 4px solid var(--documentos); border-radius: 0 var(--raio) var(--raio) 0;
+  background: var(--documentos-fundo); border-radius: var(--raio);
   padding: 10px 14px; margin-bottom: 16px; display: grid; gap: 2px;
 }
 .pendencia p + p { font-size: var(--miudo); }
@@ -375,7 +416,7 @@ textarea { resize: vertical; display: block; }
 /* Faixa do Comercial: quantos pedidos estão parados esperando a pessoa. */
 .esperando {
   display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap;
-  background: var(--documentos-fundo); border-left: 4px solid var(--documentos); border-radius: 0 var(--raio) var(--raio) 0;
+  background: var(--documentos-fundo); border-radius: var(--raio);
   padding: 10px 14px; margin-bottom: 18px;
 }
 
@@ -385,7 +426,7 @@ textarea { resize: vertical; display: block; }
 .mudanca .opcoes, .conversa__form .opcoes { background: light-dark(var(--campo), var(--superficie)); }
 
 .feito {
-  background: var(--concluida-fundo); border-left: 4px solid var(--concluida); border-radius: 0 var(--raio) var(--raio) 0;
+  background: var(--concluida-fundo); border-radius: var(--raio);
   padding: 8px 12px; margin-bottom: 14px; font-weight: 600;
 }
 
@@ -398,13 +439,21 @@ textarea { resize: vertical; display: block; }
 .atalho::before { content: "+ "; color: var(--tinta-2); }
 .atalho:hover { filter: brightness(0.96); }
 
-/* Arquivo: o botão do navegador vira pílula, como os outros botões. */
-input[type="file"] { font: inherit; font-size: var(--pequeno); color: var(--tinta-2); max-width: 100%; }
-input[type="file"]::file-selector-button {
-  font: inherit; font-weight: 600; color: var(--tinta); background: var(--campo);
-  border: 1px solid transparent; border-radius: var(--pilula); padding: 6px 14px; margin-right: 10px; cursor: pointer;
+/* Arquivo: o campo do navegador fica transparente por cima de um botão em pílula e da linha
+   com os nomes escolhidos. O foco do campo aparece no botão. */
+.arquivo { position: relative; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: var(--pequeno); }
+.arquivo input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.arquivo__botao {
+  font-weight: 600; color: var(--tinta); background: var(--campo);
+  border: 1px solid transparent; border-radius: var(--pilula); padding: 6px 14px 6px 12px;
+  display: inline-flex; align-items: center; gap: 6px;
 }
-.mudanca input[type="file"]::file-selector-button { background: var(--superficie); }
+.arquivo__botao::before { content: ""; width: 14px; height: 14px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M10.5 4.5 5.6 9.4a1.4 1.4 0 0 0 2 2l5.2-5.2a2.8 2.8 0 0 0-4-4L3.5 7.5a4.2 4.2 0 0 0 6 6l4-4' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.arquivo:hover .arquivo__botao { filter: brightness(0.96); }
+.arquivo:has(input:focus-visible) .arquivo__botao { outline: 2px solid var(--foco); outline-offset: 2px; }
+.arquivo__nomes { color: var(--tinta-2); overflow-wrap: anywhere; min-width: 0; }
+.mudanca .arquivo__botao, .conversa__form .arquivo__botao { background: var(--superficie); }
+.campo--erro .arquivo__botao { border: 2px solid var(--atraso); }
 
 .anexos { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .anexo {
@@ -425,11 +474,9 @@ input[type="file"]::file-selector-button {
 .conversa { margin-top: 26px; }
 .conversa__form { background: var(--dentro); border-radius: 16px; padding: 16px 18px 18px; margin-bottom: 14px; }
 .conversa__form textarea { background: var(--superficie); }
-.conversa__form input[type="file"]::file-selector-button { background: var(--superficie); }
 .mensagens { display: grid; gap: 10px; }
-.mensagem { border-left: 3px solid var(--linha); padding: 4px 0 4px 14px; }
-.mensagem--riscos { border-left-color: var(--analise); }
-.mensagem--comercial { border-left-color: var(--documentos); }
+.mensagem { padding: 4px 0; }
+.mensagem + .mensagem { border-top: 1px solid var(--linha); padding-top: 12px; }
 .mensagem__quem { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: var(--pequeno); }
 .mensagem__texto { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
 
@@ -494,8 +541,6 @@ tr > :first-child { padding-left: 22px; }
 tr > :last-child { padding-right: 22px; }
 tbody tr:last-child > * { border-bottom: 0; }
 tbody tr:hover { background: var(--realce); }
-/* Atraso: a barra vermelha acompanha o texto "N dias de atraso" da coluna do prazo. */
-tr.atrasada > :first-child { box-shadow: inset 3px 0 0 var(--atraso); }
 td .prazo small { display: block; margin-left: 0; }
 
 /* ---------- Diálogos ---------- */
@@ -562,7 +607,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
   border-radius: 12px; padding: 10px 12px; font-size: var(--pequeno);
 }
 .cartao-quadro[draggable="true"] { cursor: grab; }
-.cartao-quadro--atrasado { box-shadow: inset 3px 0 0 var(--atraso); }
 .cartao-quadro__link { color: var(--tinta); text-decoration: none; }
 .cartao-quadro__link:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .cartao-quadro__link strong { font-weight: 500; }
@@ -624,17 +668,19 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
    o foco, para uma coisa não se confundir com a outra. */
 @media (forced-colors: active) {
   /* Campos e botões preenchidos perdem o fundo aqui: a borda volta a desenhar o contorno. */
-  select, textarea, input[type="date"], input[type="search"], .botao, .relogio, .filtro, .atalho, .opcoes, .analista, .vistas, .vista, .coluna, .cartao-quadro,
-  input[type="file"]::file-selector-button { border-color: ButtonText; }
+  select, textarea, input[type="date"], input[type="search"], .botao, .relogio, .filtro, .atalho, .opcoes, .analista, .vistas, .vista, .coluna, .cartao-quadro, .arquivo__botao { border-color: ButtonText; }
   .analista[aria-pressed="true"] { border: 3px solid Highlight; margin: -2px; }
   /* A borda transparente passaria a aparecer em todos; na cor do fundo ela continua invisível.
      No menu ela deixa de avançar 1 px sobre a linha do topo, que senão ficaria interrompida. */
   .areas a { border-bottom-color: Canvas; margin-bottom: 0; }
-  .item { border-left-color: Canvas; }
   .areas a[aria-current="page"] { border-bottom-color: Highlight; }
-  .item[aria-current="true"] { border-left-color: Highlight; }
+  .item[aria-current="true"] { border: 2px solid Highlight; padding: 9px 20px; }
   .filtro[aria-pressed="true"], .opcao:has(input:checked), .botao--tema[aria-pressed="true"], .vista[aria-pressed="true"] { border-color: Highlight; }
   .coluna--alvo { outline-color: Highlight; }
+  .arquivo:has(input:focus-visible) .arquivo__botao { outline-color: Highlight; }
+  ::picker(select) { border-color: CanvasText; }
+  select::picker-icon, option:checked::checkmark, .busca-campo::before, .arquivo__botao::before,
+  input[type="date"]::-webkit-calendar-picker-indicator, input[type="search"]::-webkit-search-cancel-button { background: CanvasText; }
   /* Sem a sombra, a borda do indicador ligado engrossa para fora, sem mexer no conteúdo. */
   .indicador[aria-pressed="true"] { border: 3px solid Highlight; margin: -2px; }
   /* As marcas de etapa são feitas de cor de fundo, que some aqui. Fica o nome da etapa. */

@@ -613,6 +613,10 @@
     const campo = evento.target;
     const idDoFormulario = campo.form ? campo.form.id : '';
 
+    if (campo.type === 'file' && campo.parentElement.classList.contains('arquivo')) {
+      campo.parentElement.querySelector('.arquivo__nomes').innerHTML = Telas.nomesDosArquivos(campo.files);
+    }
+
     if (idDoFormulario === 'form-pedido') {
       tela.rascunho = lerFormulario(campo.form, RASCUNHO_VAZIO);
       salvarPreferencias(); // o rascunho sobrevive a um F5: ninguém preenche duas vezes
