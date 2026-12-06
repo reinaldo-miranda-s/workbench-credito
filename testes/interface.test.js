@@ -340,6 +340,14 @@ describe('Andamento por Riscos', () => {
     assert.deepEqual(await codigosDaFila(page), ['SOL-006'], 'e a busca continua valendo');
   });
 
+  test('buscar e trocar de tela logo em seguida não gera erro', async () => {
+    const page = await abrir('#/riscos');
+    await page.getByLabel('Buscar por código ou empresa').fill('ficticia');
+    await irPara(page, '#/comercial'); // antes de o aviso da busca sair, 600 ms depois
+    await page.waitForTimeout(800);
+    // O erro, se houver, é acusado pela verificação comum ao fim de cada teste.
+  });
+
   test('a busca ignora acentos e maiúsculas', async () => {
     const page = await abrir('#/riscos');
     await page.getByLabel('Buscar por código ou empresa').fill('FICTÍCIA 06');
@@ -1150,6 +1158,8 @@ describe('Acessibilidade', () => {
   async function violacoes(page) {
     await page.addScriptTag({ path: AXE });
     return page.evaluate(async () => {
+      // O contraste é medido com a tela parada: no meio de um fade o texto ainda está transparente.
+      await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
       const resultado = await window.axe.run(document, {
         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
         preload: false,

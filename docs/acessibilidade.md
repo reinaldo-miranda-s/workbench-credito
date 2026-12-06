@@ -32,6 +32,7 @@ Uma ferramenta automática encontra só uma parte dos problemas. O que depende d
 | 1.4.12 Espaçamento de texto | Nenhuma caixa tem altura fixa: com mais espaço entre letras, palavras e linhas, o conteúdo cresce para baixo. A caixa de empresa mostra só o nome, para caber em 320 px |
 | 1.4.13 Conteúdo ao passar o mouse ou focar | Não há dica flutuante: nada aparece só com o mouse em cima |
 | 2.1.1 Teclado e 2.1.2 Sem armadilha | Tudo é link, botão ou campo nativo do navegador. As janelas usam `<dialog>`: o foco fica dentro, Esc fecha |
+| 2.3.3 Animação a partir de interações (AAA, além do pedido) | O movimento é curto e só marca o que mudou: janela e lista que abrem, tela que troca, botão que afunda no clique. Com "reduzir movimento" ligado no sistema, nada se mexe. O axe mede o contraste depois que a animação termina |
 | 2.4.1 Ignorar blocos | "Ir para o conteúdo" é o primeiro item da página |
 | 2.4.2 Título da página | O título muda com a tela: "Riscos · Workbench de Crédito Atacado" |
 | 2.4.3 Ordem do foco | Trocar de tela leva o foco ao título da tela. Abrir um pedido, ou voltar a ele pelo botão Voltar do navegador, leva ao título do pedido. Envio recusado leva ao resumo dos erros; mudança registrada, à mensagem que confirma. Fechar uma janela devolve o foco a quem abriu. Filtrar não tira o foco do filtro, e quando o botão clicado some da tela ("Limpar filtro", "Buscar em todas") o foco vai para o filtro que ficou ligado |

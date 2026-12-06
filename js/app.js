@@ -111,6 +111,8 @@
     return painel ? painel.scrollTop : 0;
   };
 
+  let areaDesenhada = null;
+
   function desenhar() {
     const foto = fotografia();
 
@@ -138,6 +140,13 @@
     }
 
     elTela.innerHTML = Telas[tela.area](foto, tela);
+    // Ao trocar de área, a tela nova entra com um fade curto. Redesenhar a mesma área não anima.
+    if (tela.area !== areaDesenhada) {
+      elTela.classList.remove('tela--entrando');
+      void elTela.offsetWidth; // reinicia a animação
+      elTela.classList.add('tela--entrando');
+      areaDesenhada = tela.area;
+    }
     if (tela.dialogo) elDialogo.innerHTML = Telas.dialogos[tela.dialogo.tipo](foto, tela);
     document.title = NOME_DA_AREA[tela.area] + ' · Workbench de Crédito Atacado';
 
@@ -175,7 +184,8 @@
   }
 
   // Depois de filtrar ou buscar, diz quantos pedidos sobraram (a mesma frase que aparece acima da lista).
-  const anunciarRecorte = () => anunciarTextoDe('recorte');
+  // Se a pessoa trocou de tela antes do aviso sair, a lista já não existe e não há o que dizer.
+  const anunciarRecorte = () => { if (document.getElementById('recorte')) anunciarTextoDe('recorte'); };
 
   // ---------- Diálogos ----------
 

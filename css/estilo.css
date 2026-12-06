@@ -660,8 +660,41 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 }
 
 /* Movimento reduzido: nada aqui anima, mas a regra fica para qualquer transição futura. */
+/* ---------- Movimento ----------
+   Curto e com a curva de desaceleração dos sistemas da Apple: começa rápido e assenta devagar.
+   Só entra o que ajuda a entender o que mudou: janela que abre, lista que abre, tela que troca
+   e o retorno do clique. Com "reduzir movimento" ligado no sistema, nada disso acontece (abaixo). */
+:root { --curva: cubic-bezier(0.32, 0.72, 0, 1); }
+
+dialog[open] { animation: janela-entra 0.36s var(--curva); }
+dialog[open]::backdrop { animation: fundo-entra 0.3s ease-out; }
+@keyframes janela-entra { from { opacity: 0; scale: 0.96; translate: 0 8px; } }
+@keyframes fundo-entra { from { opacity: 0; } }
+
+.tela--entrando { animation: tela-entra 0.4s var(--curva); }
+@keyframes tela-entra { from { opacity: 0; translate: 0 6px; } }
+
+@supports (appearance: base-select) {
+  ::picker(select) {
+    transition: opacity 0.18s ease-out, scale 0.24s var(--curva), display 0.18s allow-discrete, overlay 0.18s allow-discrete;
+    transform-origin: top center;
+  }
+  select:not(:open)::picker(select) { opacity: 0; scale: 0.97; }
+  @starting-style { select:open::picker(select) { opacity: 0; scale: 0.97; } }
+}
+
+.botao, .filtro, .atalho, .vista, .analista, .indicador, .arquivo__botao, .opcao {
+  transition: scale 0.2s var(--curva), background-color 0.2s ease-out, box-shadow 0.2s ease-out, filter 0.2s ease-out;
+}
+.botao:active, .filtro:active, .atalho:active, .vista:active, .analista:active, .indicador:active,
+.arquivo:active .arquivo__botao { scale: 0.97; }
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; animation: none !important; }
+  *, *::before, *::after, ::backdrop { transition: none !important; animation: none !important; }
+}
+/* Em regra própria: um navegador que não conhece ::picker descartaria a regra inteira. */
+@media (prefers-reduced-motion: reduce) {
+  ::picker(select) { transition: none !important; }
 }
 
 /* Alto contraste do sistema (Windows): o navegador troca as cores da página pelas do

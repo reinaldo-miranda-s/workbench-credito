@@ -5,7 +5,7 @@ Os testes são automatizados e foram executados de verdade. São três conjuntos
 | Conjunto | O que faz | Comando | Última execução |
 |---|---|---|---|
 | Regras | Testa as regras do case sem navegador, contra a carga da planilha | `npm test` | 122 de 122 |
-| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 87 de 87 |
+| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 88 de 88 |
 | Quebras | Quebra uma regra por vez numa cópia do código e confere se algum teste acusa | `npm run test:quebras` | 24 de 24 acusadas |
 
 A saída completa da última execução (06/12/2026) está em [evidencias/testes-automatizados.txt](evidencias/testes-automatizados.txt). As capturas de tela da pasta `evidencias/` são tiradas pelos próprios testes de interface, no momento em que a verificação passa. Nenhuma foi montada à mão.
