@@ -14,9 +14,10 @@ var Dominio = (function () {
     EM_ANALISE: 'Em análise',
     AGUARDANDO_DOCUMENTOS: 'Aguardando documentos',
     CONCLUIDA: 'Concluída',
-    NOVA_ANALISE: 'Nova análise',
-    REVISAO: 'Revisão',
-    ATUALIZACAO: 'Atualização',
+    // Os códigos são os da planilha; os nomes dizem o que o Comercial está pedindo.
+    NOVA_ANALISE: 'Crédito novo',
+    REVISAO: 'Revisão de limite',
+    ATUALIZACAO: 'Renovação',
     NORMAL: 'Normal',
     ALTA: 'Alta',
     SERVICOS: 'Serviços',

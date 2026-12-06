@@ -224,7 +224,7 @@ var Telas = (function () {
           <div id="dica-empresa">${dicaDaEmpresa(foto, rascunho.empresa_id)}</div>
         </div>
 
-        ${grupoDeOpcoes('tipo', 'Tipo', D.TIPOS, rascunho.tipo, erros.tipo)}
+        ${grupoDeOpcoes('tipo', 'Tipo', D.TIPOS, rascunho.tipo, erros.tipo, 'Crédito novo: empresa ainda sem limite. Revisão de limite: mudar valor, prazo ou garantia do limite atual. Renovação: análise periódica com documentos novos.')}
 
         <div class="${classe('descricao')}">
           <label for="pedido-descricao">Descrição do crédito</label>

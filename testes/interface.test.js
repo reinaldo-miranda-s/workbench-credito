@@ -94,7 +94,7 @@ const textosDe = (alvo) => alvo.allInnerTexts().then((lista) => lista.map((t) =>
 
 const PEDIDO = {
   empresa: 'EMP-004',
-  tipo: 'Revisão',
+  tipo: 'Revisão de limite',
   descricao: 'Capital de giro de R$ 2 milhões, 12 meses, aval dos sócios.',
   prioridade: 'Alta',
   prazo: '2026-12-10',
@@ -169,7 +169,7 @@ describe('Entrada pelo Comercial', () => {
     assert.deepEqual(await page.locator('#form-pedido .erro').allInnerTexts(), ['Descreva o crédito solicitado.']);
     assert.equal(await page.locator('#pedido-empresa').inputValue(), 'EMP-004');
     assert.equal(await page.locator('#pedido-prazo').inputValue(), '2026-12-10');
-    assert.equal(await page.getByRole('radio', { name: 'Revisão' }).isChecked(), true);
+    assert.equal(await page.getByRole('radio', { name: 'Revisão de limite' }).isChecked(), true);
     assert.equal(await page.getByRole('radio', { name: 'Alta' }).isChecked(), true);
   });
 
@@ -197,8 +197,15 @@ describe('Entrada pelo Comercial', () => {
     // O segundo pedido não repete o código do primeiro.
     await irPara(page, '#/comercial');
     await page.getByRole('button', { name: 'Abrir outra solicitação' }).click();
-    await enviarPedido(page, { ...PEDIDO, empresa: 'EMP-006', tipo: 'Nova análise' });
+    await enviarPedido(page, { ...PEDIDO, empresa: 'EMP-006', tipo: 'Crédito novo' });
     assert.match(await texto(page.locator('.confirmacao')), /SOL-014/);
+  });
+
+  test('o tipo diz o que cada opção quer dizer', async () => {
+    const page = await abrir();
+    assert.deepEqual(await textosDe(page.locator('#form-pedido fieldset').first().locator('.opcao')), ['Crédito novo', 'Revisão de limite', 'Renovação']);
+    assert.match(await texto(page.locator('#dica-tipo')), /Crédito novo: empresa ainda sem limite\. Revisão de limite: mudar valor, prazo ou garantia do limite atual\. Renovação: análise periódica com documentos novos\./);
+    assert.equal(await page.getByRole('group', { name: 'Tipo' }).getAttribute('aria-describedby'), 'dica-tipo');
   });
 
   test('o pedido sai com o perfil comercial que está escolhido', async () => {
@@ -912,7 +919,7 @@ describe('Acessibilidade', () => {
 
     await page.getByRole('button', { name: 'Enviar solicitação' }).click();
     const depoisDaRecusa = await anunciadosComoInvalidos(page);
-    for (const campo of ['Empresa', 'Nova análise', 'Descrição do crédito', 'Prazo desejado']) {
+    for (const campo of ['Empresa', 'Crédito novo', 'Descrição do crédito', 'Prazo desejado']) {
       assert.ok(depoisDaRecusa.includes(campo), campo + ' passa a ser anunciado como inválido');
     }
     assert.ok(!depoisDaRecusa.includes('Normal'), 'a prioridade já vem preenchida: não tem erro');
