@@ -776,8 +776,8 @@ describe('Acessibilidade', () => {
     });
   }
 
-  test('axe-core não encontra violação em nenhuma tela, estado de erro ou diálogo', async () => {
-    const page = await abrir();
+  // A mesma jornada, com o axe conferindo cada estado. Roda uma vez em cada tema.
+  async function percorrerComAxe(page) {
     const conferir = async (estado) => assert.deepEqual(await violacoes(page), [], estado);
 
     await conferir('Comercial');
@@ -817,12 +817,58 @@ describe('Acessibilidade', () => {
     await page.getByLabel('Simular outro dia').fill('2026-12-03');
     await page.getByRole('button', { name: 'Simular', exact: true }).click();
     await conferir('Gestão em simulação');
+  }
+
+  test('axe-core não encontra violação em nenhuma tela, estado de erro ou diálogo (tema claro)', async () => {
+    await percorrerComAxe(await abrir());
+  });
+
+  test('axe-core não encontra violação em nenhuma tela, estado de erro ou diálogo (tema escuro)', async () => {
+    const escuro = await navegador.newContext({ ...JANELA, colorScheme: 'dark' });
+    try {
+      await percorrerComAxe(await abrir('#/comercial', escuro));
+    } finally {
+      await escuro.close();
+    }
+  });
+
+  // Evidências do tema escuro, num navegador limpo: a Gestão como abre e o cadastro sendo preenchido.
+  test('o tema escuro mostra os números da carga e o cadastro preenchido', async () => {
+    const escuro = await navegador.newContext({ ...JANELA, colorScheme: 'dark' });
+    try {
+      const gestao = await abrir('#/gestao', escuro);
+      assert.deepEqual(await indicadores(gestao), { abertas: 9, aguardandoDocumentos: 3, emAtraso: 4 });
+      await captura(gestao, '16-gestao-tema-escuro');
+      const cadastro = await abrir('#/comercial', escuro);
+      await cadastro.getByLabel('Empresa', { exact: true }).selectOption(PEDIDO.empresa);
+      await cadastro.getByRole('radio', { name: PEDIDO.tipo }).check();
+      await cadastro.getByLabel('Descrição do crédito').fill(PEDIDO.descricao);
+      await captura(cadastro, '17-cadastro-tema-escuro');
+    } finally {
+      await escuro.close();
+    }
+  });
+
+  test('o tema escuro troca mesmo as cores', async () => {
+    const page = await abrir();
+    await page.getByRole('button', { name: 'Tema escuro' }).click();
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(0, 0, 0)');
+  });
+
+  test('a fonte é a Geist, carregada do próprio projeto', async () => {
+    const page = await abrir();
+    const carregada = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return document.fonts.check('16px Geist') && [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'Geist' && f.status === 'loaded');
+    });
+    assert.ok(carregada, 'a Geist não foi carregada');
   });
 
   // O axe não mede o contraste com o mouse em cima. Este é o par mais apertado da tela:
   // o link da tabela dentro da linha realçada.
-  test('com o mouse em cima, o link da tabela mantém contraste de pelo menos 4,5:1', async () => {
+  for (const tema of ['claro', 'escuro']) test('com o mouse em cima, o link da tabela mantém contraste de pelo menos 4,5:1 (tema ' + tema + ')', async () => {
     const page = await abrir('#/gestao');
+    if (tema === 'escuro') await page.getByRole('button', { name: 'Tema escuro' }).click();
     await page.locator('#ver-SOL-001').hover();
     const contraste = await page.evaluate(() => {
       // Luminância relativa e razão de contraste, como define a WCAG.
