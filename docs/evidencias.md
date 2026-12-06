@@ -4,9 +4,9 @@ Os testes são automatizados e foram executados de verdade. São três conjuntos
 
 | Conjunto | O que faz | Comando | Última execução |
 |---|---|---|---|
-| Regras | Testa as regras do case sem navegador, contra a carga da planilha | `npm test` | 136 de 136 |
-| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 93 de 93 |
-| Quebras | Quebra uma regra por vez numa cópia do código e confere se algum teste acusa | `npm run test:quebras` | 29 de 29 acusadas |
+| Regras | Testa as regras do case sem navegador, contra a carga da planilha | `npm test` | 151 de 151 |
+| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 100 de 100 |
+| Quebras | Quebra uma regra por vez numa cópia do código e confere se algum teste acusa | `npm run test:quebras` | 33 de 33 acusadas |
 
 A saída completa da última execução (06/12/2026) está em [evidencias/testes-automatizados.txt](evidencias/testes-automatizados.txt). As capturas de tela da pasta `evidencias/` são tiradas pelos próprios testes de interface, no momento em que a verificação passa. Nenhuma foi montada à mão.
 
@@ -49,7 +49,7 @@ Com a data de referência avançando (o controle de simulação da aplicação),
 
 ## Cenários
 
-Os doze primeiros são os seis grupos que o case pede. Do 27 ao 34 são as funções que vieram depois: previsão, conversa com anexos, visão por analista, quadro, documentos na abertura, o que um gerente vê do pedido de outro e valor e garantia. Os outros cobrem regras da seção 4 que não estavam na lista e o uso das telas. Onde a evidência é um teste, o nome entre aspas é o que aparece na saída dos testes.
+Os doze primeiros são os seis grupos que o case pede. Do 27 ao 36 são as funções que vieram depois: previsão, conversa com anexos, visão por analista, quadro, documentos na abertura, o que um gerente vê do pedido de outro valor e garantia, parecer ao concluir e central de notificações. Os outros cobrem regras da seção 4 que não estavam na lista e o uso das telas. Onde a evidência é um teste, o nome entre aspas é o que aparece na saída dos testes.
 
 | # | Cenário | Resultado esperado | Resultado observado | Evidência |
 |---|---|---|---|---|
@@ -86,6 +86,8 @@ Os doze primeiros são os seis grupos que o case pede. Do 27 ao 34 são as funç
 | 31 | **Quadro de Riscos:** quatro colunas, arrastar e mover pelo teclado | Colunas pela ordem da fila. Soltar registra; Aguardando documentos pede o motivo antes | Recebida 2, Em análise 4, Aguardando documentos 3, Concluída 3. SOL-009 solta em Em análise: "Registrado como EVT-016." SOL-002 solta em Aguardando documentos: abre a janela, recusa sem motivo, registra com motivo e devolve o foco ao cartão. O botão Mover faz o mesmo só com teclado. Na simulação, sem arrastar e sem Mover. Clicar no cartão abre o pedido numa janela, com mudança de etapa e conversa, e o quadro continua atrás | [22](evidencias/22-riscos-quadro.png) |
 | 32 | **Documentos na abertura:** escolher o tipo, anexar `balanco-2025.pdf` e enviar | O formulário diz o que o tipo costuma pedir; o arquivo vai com o pedido | A lista muda com o tipo (Crédito novo pede contrato social; Renovação, não). Trocar a empresa depois não apaga o arquivo. A confirmação diz "1 documento enviado: balanco-2025.pdf", e em Riscos a conversa da SOL-013 começa com "Documentos enviados na abertura.". Um `.xlsx` é recusado pelo nome e nada é gravado | [23](evidencias/23-cadastro-com-documentos.png) |
 | 34 | **Valor, garantia e 5 Cs:** abrir pedido com R$ 2.000.000,00 e duas garantias, depois olhar a ficha e a Gestão | Riscos recebe o que precisa para Capacidade e Colateral | O valor vira dinheiro ao sair do campo; "Sem garantia" desmarca as outras. Aparece na confirmação, na ficha e na coluna Valor da Gestão. Pedido da planilha mostra "Não informado". Os documentos e os motivos de pendência vêm agrupados em Caráter, Capacidade, Capital, Colateral e Condições | testes do bloco "Valor da operação e garantia proposta" |
+| 35 | **Parecer ao concluir e reabertura:** Riscos conclui a SOL-001 como Negado, com parecer e PDF; COM-02 anexa documentos novos | Concluir diz o resultado e por quê; o Comercial pode reabrir | Sem resultado e sem parecer o envio é recusado, cada erro no seu campo. Registrado, a ficha mostra "Resultado da análise ✕ Negado" e o parecer, e a conversa traz o PDF. COM-02 vê o resultado no cartão e "Reabrir com documentos"; ao enviar, o pedido volta para Em análise com o mesmo analista. Aprovado não tem o botão | [35](evidencias/35-parecer-da-analise.png) |
+| 36 | **Central de notificações:** Riscos pede documentos da SOL-001; COM-02 abre as notificações | O Comercial sabe o que Riscos fez sem abrir pedido por pedido | O botão mostra "1" não lida; a janela traz "RIS-01 pediu documentos de SOL-001" com o texto. Marcar como lida zera o número e continua assim depois de recarregar. Cada perfil tem os seus avisos | [36](evidencias/36-central-de-notificacoes.png) |
 | 33 | **Pedido de outro gerente:** COM-01 escolhe a Empresa Ficticia 01, que tem dois pedidos do COM-02 | Vê a situação, não o conteúdo | "SOL-001 · Em análise · aberto por COM-02 · analista RIS-01", sem botão para abrir. Como COM-02, os mesmos pedidos abrem com descrição, conversa e documentos | teste "ao escolher a empresa, o formulário mostra a situação…" |
 
 ## Os testes acusam quando a regra quebra?
@@ -117,6 +119,10 @@ Teste que passa não prova muito se continuar passando com a regra errada. O com
 | Valor acima de R$ 10 bilhões pede conferência | Limite removido | 1 |
 | "Sem garantia" não combina com outra garantia | Combinação aceita | 1 |
 | Pedido novo precisa de garantia ou "Sem garantia" | Lista vazia aceita | 2 |
+| Concluir exige o resultado da análise | Validação removida | 1 |
+| Concluir exige o parecer escrito | Validação removida | 1 |
+| Pedido aprovado não pode ser reaberto | Aprovado passa a poder | 2 |
+| Aviso que veio da carga nasce lido | Tudo da carga nasce não lido | 1 |
 | Documento da abertura passa pela regra dos anexos | Validação removida | 1 |
 | Documento da abertura entra na conversa do pedido novo | Mensagem não é criada | 1 |
 | Pedido novo segue as mesmas regras da carga, atraso inclusive | Pedidos novos ficam fora da conta | 8 |

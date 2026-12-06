@@ -52,6 +52,14 @@ A planilha em `dados/` não é, byte a byte, a que veio com o case. O arquivo or
 
 Os documentos que o formulário sugere e os atalhos de pendência seguem os 5 Cs do crédito (caráter, capacidade, capital, colateral e condições), porque é assim que Riscos pensa. A aplicação não analisa nenhum deles: só garante que o material chegue. Acrescentei valor da operação e garantia proposta, que a planilha não tem; nos pedidos da carga ficam como "Não informado".
 
+## Concluir é decidir, e negado pode voltar
+
+Concluir sem dizer o resultado deixava o Comercial sem saber se foi aprovado. Agora concluir pede o resultado (aprovado, aprovado com ressalvas ou negado) e um parecer escrito, e aceita a análise em anexo. Negado e aprovado com ressalvas podem ser reabertos pelo Comercial anexando documentos novos: o pedido volta para Em análise com o mesmo analista, e o parecer antigo fica no histórico. Aprovado fecha o pedido. Os concluídos da planilha não têm resultado e, por isso, não reabrem. É hipótese minha (pergunta 5).
+
+## Notificações sem servidor
+
+A central de notificações é calculada do histórico, como a etapa: não grava aviso nenhum. Só o que já foi lido fica guardado, por perfil. O que veio da planilha nasce lido, para não encher a primeira tela. É o que o e-mail faria; o envio de verdade precisa de servidor.
+
 ## Uso de IA
 
 Usei um assistente de programação com IA do começo ao fim. Ele escreveu a maior parte do código, dos testes e dos rascunhos destes documentos. O que dei a ele foi direção: código simples de explicar, WCAG como requisito das telas, pesquisa de referências antes de fechar o desenho, pelo menos três revisões do código e uma revisão adversarial das telas.

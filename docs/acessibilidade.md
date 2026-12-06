@@ -33,6 +33,8 @@ Uma ferramenta automática encontra só uma parte dos problemas. O que depende d
 | 1.4.13 Conteúdo ao passar o mouse ou focar | Não há dica flutuante: nada aparece só com o mouse em cima |
 | 2.1.1 Teclado e 2.1.2 Sem armadilha | Tudo é link, botão ou campo nativo do navegador. As janelas usam `<dialog>`: o foco fica dentro, Esc fecha |
 | 2.3.3 Animação a partir de interações (AAA, além do pedido) | O movimento é curto e só marca o que mudou: janela e lista que abrem, tela que troca, botão que afunda no clique. Com "reduzir movimento" ligado no sistema, nada se mexe. O axe mede o contraste depois que a animação termina |
+| 1.4.1 Resultado da análise | Aprovado, aprovado com ressalvas e negado vêm com o nome e uma marca de formato (✓, !, ✕), além da cor |
+| 4.1.3 Mensagens de status (notificações) | O botão de notificações diz no nome quantas não lidas há, e "Marcar todas como lidas" avisa o leitor de tela |
 | 2.4.1 Ignorar blocos | "Ir para o conteúdo" é o primeiro item da página |
 | 2.4.2 Título da página | O título muda com a tela: "Riscos · Workbench de Crédito Atacado" |
 | 2.4.3 Ordem do foco | Trocar de tela leva o foco ao título da tela. Abrir um pedido, ou voltar a ele pelo botão Voltar do navegador, leva ao título do pedido. Envio recusado leva ao resumo dos erros; mudança registrada, à mensagem que confirma. Fechar uma janela devolve o foco a quem abriu. Filtrar não tira o foco do filtro, e quando o botão clicado some da tela ("Limpar filtro", "Buscar em todas") o foco vai para o filtro que ficou ligado |
