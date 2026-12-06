@@ -21,8 +21,12 @@ var Armazenamento = (function () {
 
   const vazio = () => ({ solicitacoes: [], eventos: [], mensagens: [] });
 
+  // Campos de data começam por AAAA-MM-DD; sem isso a tela mostraria "NaN dias".
+  const CAMPOS_DE_DATA = ['data_abertura', 'prazo_desejado', 'data_evento', 'data'];
+
   function completo(registro, campos) {
-    return Boolean(registro) && campos.every((campo) => typeof registro[campo] === 'string');
+    return Boolean(registro) && campos.every((campo) => typeof registro[campo] === 'string' &&
+      (!CAMPOS_DE_DATA.includes(campo) || /^\d{4}-\d{2}-\d{2}/.test(registro[campo])));
   }
 
   // O que está gravado só entra na conta se tiver a forma que a aplicação grava.

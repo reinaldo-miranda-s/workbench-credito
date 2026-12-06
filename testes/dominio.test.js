@@ -389,6 +389,14 @@ describe('Novo pedido', () => {
     assert.equal(indicadores(registros).emAtraso, 5);
   });
 
+  test('prazo com ano digitado errado é recusado: aceita de um ano antes a cinco anos depois da abertura', () => {
+    for (const prazo of ['1900-01-01', '0202-12-05', '2025-11-30', '2031-12-02']) {
+      const r = abrir(semRegistros(), { ...pedidoValido, prazo_desejado: prazo });
+      assert.equal(r.erros && r.erros.prazo_desejado, 'Confira o ano: o prazo vai de 01/12/2025 a 01/12/2031.', prazo);
+    }
+    for (const prazo of ['2025-12-01', '2031-12-01']) assert.ok(abrir(semRegistros(), { ...pedidoValido, prazo_desejado: prazo }).solicitacao, prazo);
+  });
+
   test('o próximo identificador vem do maior número já usado, não da quantidade de registros', () => {
     // A numeração tem buracos, e o EVT-090 é de um pedido que não existe: é descartado, mas o número continua ocupado.
     const comBuracos = cargaDeTeste(
@@ -502,11 +510,24 @@ describe('Mudança de etapa', () => {
     assert.deepEqual(sol009.historico.map((e) => e.evento_id), ['EVT-009', 'EVT-016', 'EVT-017', 'EVT-018']);
   });
 
-  test('evento criado na aplicação vale depois de todos os da carga, inclusive do EVT-014', () => {
+  test('vale a data: o EVT-014 (03/12) passa à frente do evento criado na aplicação em 01/12 quando chega o dia dele', () => {
     const registros = semRegistros();
     mudar(registros, { solicitacao_id: 'SOL-005', etapa: 'EM_ANALISE' });
-    // Em 03/12 o EVT-014 (Concluída) já é válido, mas o evento da aplicação continua sendo o último.
-    assert.equal(pedido('SOL-005', registros, '2026-12-03').etapa, 'EM_ANALISE');
+    assert.equal(pedido('SOL-005', registros).etapa, 'EM_ANALISE');
+    const em03 = pedido('SOL-005', registros, '2026-12-03');
+    assert.equal(em03.etapa, 'CONCLUIDA');
+    assert.deepEqual(em03.historico.map((e) => e.evento_id), ['EVT-005', 'EVT-016', 'EVT-014']);
+  });
+
+  test('no mesmo dia, o evento criado na aplicação vem depois dos da carga, qualquer que seja a hora deles', () => {
+    const c = cargaDeTeste([{ solicitacao_id: 'SOL-001' }], [
+      { evento_id: 'EVT-001', solicitacao_id: 'SOL-001', data_evento: '2026-12-01T18:00', etapa: 'Concluida' },
+    ]);
+    const registros = { solicitacoes: [], eventos: [] };
+    const r = D.registrarEtapa({ solicitacao_id: 'SOL-001', etapa: 'EM_ANALISE', motivo: '', riscos_id: 'RIS-01' },
+      { carga: c, registros, dataReferencia: REF });
+    registros.eventos.push(r.evento);
+    assert.equal(D.situacaoDasSolicitacoes(c, registros, REF)[0].etapa, 'EM_ANALISE');
   });
 
   test('pedido criado na aplicação também muda de etapa', () => {

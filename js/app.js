@@ -140,10 +140,21 @@
 
     const painel = document.getElementById('painel-da-fila');
     if (painel) painel.scrollTop = rolagem;
+    ajustarRolagens();
     focar(foco.id);
     const el = foco.id && document.getElementById(foco.id);
     if (el && typeof foco.inicio === 'number') el.setSelectionRange(foco.inicio, foco.fim);
   }
+
+  // A tabela da Gestão rola para o lado só em tela estreita. Só então ela precisa
+  // receber o foco, para quem usa teclado conseguir rolar; senão seria uma parada de Tab à toa.
+  function ajustarRolagens() {
+    for (const el of document.querySelectorAll('.rolagem')) {
+      if (el.scrollWidth > el.clientWidth) el.setAttribute('tabindex', '0');
+      else el.removeAttribute('tabindex');
+    }
+  }
+  window.addEventListener('resize', ajustarRolagens);
 
   function focar(id) {
     const el = id && document.getElementById(id);
@@ -433,6 +444,13 @@
     'abrir-data': () => abrirDialogo('data'),
     'abrir-dados': () => abrirDialogo('dados'),
     'ver': (el) => abrirDialogo('consulta', el.dataset.id),
+    // Faixa do topo do Comercial: leva ao cartão do primeiro pedido parado.
+    'ir-para-pendente': (el) => {
+      const botao = document.getElementById('responder-' + el.dataset.id);
+      botao.scrollIntoView({ block: 'center' });
+      botao.focus();
+    },
+
     // Abre o pedido já no campo da conversa, para o Comercial anexar o que falta.
     'responder': (el) => {
       abrirDialogo('consulta', el.dataset.id);
@@ -486,7 +504,9 @@
     'motivo-frequente': (el) => {
       const mudanca = lerMudanca(el.form);
       const escrito = mudanca.motivo.trim();
-      mudanca.motivo = escrito ? escrito + '; ' + el.dataset.texto : el.dataset.texto;
+      // Clicar duas vezes no mesmo atalho não repete o texto.
+      if (escrito.includes(el.dataset.texto)) mudanca.motivo = escrito;
+      else mudanca.motivo = escrito ? escrito + '; ' + el.dataset.texto : el.dataset.texto;
       tela.mudanca = mudanca;
       desenhar();
       const campo = document.getElementById('mudanca-motivo');
@@ -529,6 +549,8 @@
 
   // ---------- Digitação e escolhas ----------
 
+  let esperaDaBusca = null;
+
   document.addEventListener('input', (evento) => {
     const campo = evento.target;
     const idDoFormulario = campo.form ? campo.form.id : '';
@@ -560,7 +582,9 @@
       // A exceção ao ciclo: só a lista é refeita, e o campo fica como está.
       tela.busca = campo.value;
       document.getElementById('resultado-da-fila').innerHTML = Telas.resultadoDaFila(fotografia(), tela);
-      anunciarRecorte();
+      // O leitor de tela é avisado quando a pessoa para de digitar, e não a cada letra.
+      clearTimeout(esperaDaBusca);
+      esperaDaBusca = setTimeout(anunciarRecorte, 600);
     } else if (campo.id === 'perfil-comercial') {
       tela.perfilComercial = campo.value;
       tela.enviada = null;
@@ -593,6 +617,7 @@
     const areaAnterior = tela.area;
     lerEndereco();
     tela.feito = null;
+    tela.conversaFeita = null;
     fecharDialogo();
     desenhar();
 

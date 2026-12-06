@@ -215,12 +215,19 @@ var Telas = (function () {
   function comercial(foto, tela) {
     const minhas = D.ordenarFila(foto.lista.filter((s) => s.comercial_id === tela.perfilComercial));
     const enviada = tela.enviada && foto.lista.find((s) => s.solicitacao_id === tela.enviada);
+    // O que trava a análise fica no topo: em tela estreita os cartões estão longe, depois do formulário.
+    const esperando = minhas.filter((s) => s.pendencia);
 
     return `
       <div class="cabecalho">
         <h1 id="titulo-da-tela" tabindex="-1">Comercial</h1>
         ${seletorDePerfil('perfil-comercial', foto.carga.perfis.comercial, tela.perfilComercial)}
       </div>
+      ${esperando.length ? `
+        <div class="esperando" id="esperando-voce">
+          <p><strong>${plural(esperando.length, 'pedido', 'pedidos')} esperando você</strong></p>
+          <button type="button" class="botao" id="ir-para-pendente" data-acao="ir-para-pendente" data-id="${esc(esperando[0].solicitacao_id)}">Ir para o pedido</button>
+        </div>` : ''}
       <div class="colunas colunas--pedido">
         <section class="painel" aria-labelledby="titulo-pedido">
           ${enviada ? confirmacaoDoPedido(enviada, foto) : formularioDoPedido(foto, tela)}
@@ -301,9 +308,12 @@ var Telas = (function () {
   function dicaDaEmpresa(foto, empresaId) {
     const emAberto = foto.lista.filter((s) => s.aberta && s.empresa_id === empresaId);
     if (!emAberto.length) return '';
+    // Três bastam para conferir; uma lista de dezenas viraria dezenas de paradas de Tab.
+    const mostrados = emAberto.slice(0, 3);
+    const resto = emAberto.length - mostrados.length;
     return `
       <p class="dica dica--atencao">Esta empresa já tem ${plural(emAberto.length, 'pedido em aberto', 'pedidos em aberto')}:
-        ${emAberto.map((s) => `<button type="button" class="link" id="aberto-${esc(s.solicitacao_id)}" data-acao="ver" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">${esc(s.solicitacao_id)}</button> (${esc(D.rotulo(s.etapa))})`).join(', ')}.
+        ${mostrados.map((s) => `<button type="button" class="link" id="aberto-${esc(s.solicitacao_id)}" data-acao="ver" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">${esc(s.solicitacao_id)}</button> (${esc(D.rotulo(s.etapa))})`).join(', ')}${resto ? ' e mais ' + resto : ''}.
         Confira antes de abrir outro.</p>`;
   }
 
@@ -373,8 +383,18 @@ var Telas = (function () {
 
   // O pedido que aparece ao lado da fila. Sem um escolhido, é o primeiro do filtro: o mais
   // urgente. A busca não entra nessa escolha, para o pedido não trocar a cada letra digitada.
+  // Código pedido no endereço que não existe (link antigo, carga restaurada) não cai no primeiro da fila.
   function solicitacaoExibida(foto, tela) {
-    return foto.lista.find((s) => s.solicitacao_id === tela.selecionada) || filaDoFiltro(foto, tela)[0] || null;
+    if (tela.selecionada) return foto.lista.find((s) => s.solicitacao_id === tela.selecionada) || null;
+    return filaDoFiltro(foto, tela)[0] || null;
+  }
+
+  function semPedidoAberto(tela) {
+    if (!tela.selecionada) return '<h2 id="titulo-detalhe" tabindex="-1">Nenhuma solicitação selecionada</h2>' + vazio('Escolha uma solicitação na fila.');
+    return `
+      <h2 id="titulo-detalhe" tabindex="-1">${esc(tela.selecionada)} não encontrada</h2>
+      <p class="vazio">Esse código não existe nesta base. Pode ter vindo de um link antigo ou de dados apagados.
+        <a href="#/riscos">Voltar para a fila</a></p>`;
   }
 
   function riscos(foto, tela) {
@@ -396,11 +416,11 @@ var Telas = (function () {
           </div>
           <div id="resultado-da-fila">${resultadoDaFila(foto, tela)}</div>
         </section>
-        <section class="painel" aria-labelledby="titulo-detalhe">
+        <section class="painel" id="painel-detalhe" aria-labelledby="titulo-detalhe">
           ${exibida
             ? ficha(exibida, foto, 'titulo-detalhe') + formularioDeMudanca(exibida, foto, tela) +
               conversa(exibida, foto, tela, { papel: 'RISCOS', autor: tela.perfilRiscos }) + historico(exibida)
-            : '<h2 id="titulo-detalhe" tabindex="-1">Nenhuma solicitação selecionada</h2>' + vazio('Escolha uma solicitação na fila.')}
+            : semPedidoAberto(tela)}
         </section>
       </div>`;
   }
@@ -480,7 +500,7 @@ var Telas = (function () {
         <div><dt>Com quem está</dt><dd>${esc(comQuemEsta(s))}</dd></div>
         <div><dt>Na etapa</dt><dd>${tempoNaEtapa(s)}</dd></div>
         <div class="ficha__larga"><dt>Outros pedidos da empresa</dt><dd>${outros.length
-          ? outros.map((o) => esc(o.solicitacao_id) + ' (' + esc(D.rotulo(o.etapa)) + ')').join(', ')
+          ? outros.map((o) => '<a href="' + rota(o.solicitacao_id) + '">' + esc(o.solicitacao_id) + '</a> (' + esc(D.rotulo(o.etapa)) + ')').join(', ')
           : 'Nenhum'}</dd></div>
       </dl>`;
   }
@@ -655,7 +675,7 @@ var Telas = (function () {
           i.emAtraso ? atraso.RISCOS + ' com Riscos · ' + atraso.COMERCIAL + ' com o Comercial' : 'nenhuma passou do prazo')}
       </div>
 
-      <section class="painel" aria-labelledby="titulo-analistas">
+      <section class="painel painel--analistas" aria-labelledby="titulo-analistas">
         <h2 id="titulo-analistas">Por analista</h2>
         <p class="apagado">Pedido novo vai sozinho para quem tem menos pedidos com Riscos. ${media === null
           ? 'Ainda não há pedido concluído para calcular o tempo médio.'
@@ -684,7 +704,7 @@ var Telas = (function () {
         <p class="recorte"><span id="recorte">${resumoDoRecorte(lista.length, i.total, tela.filtroGestao, '')}</span>
           ${tela.filtroGestao === 'TODAS' ? '' : '<button type="button" class="link" id="limpar-filtro" data-acao="filtrar-gestao" data-filtro="TODAS">Limpar filtro</button>'}</p>
         ${lista.length ? `
-          <div class="rolagem" role="region" aria-label="Tabela de solicitações" tabindex="0">
+          <div class="rolagem" role="region" aria-label="Tabela de solicitações">
             <table>
               <caption class="so-leitor">Solicitações, da mais urgente para a menos urgente</caption>
               <thead>
@@ -843,6 +863,7 @@ var Telas = (function () {
       : null;
     return `
       <div class="dialogo__dentro dialogo__dentro--largo">
+        <button type="button" class="botao botao--discreto dialogo__fechar" id="fechar-dialogo-topo" data-acao="fechar-dialogo">Fechar</button>
         ${ficha(s, foto, 'titulo-dialogo')}
         ${conversa(s, foto, tela, quem)}
         ${historico(s)}

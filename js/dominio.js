@@ -200,23 +200,39 @@ var Dominio = (function () {
   function situacaoDasSolicitacoes(carga, registros, dataReferencia) {
     const empresas = new Map(carga.empresas.map((e) => [e.empresa_id, e]));
 
-    // Os eventos da carga já estão em ordem. Os criados na aplicação entram
-    // depois de todos eles, na ordem em que foram criados.
+    // Vale a data. Os eventos da carga já estão em ordem de data e hora; os criados na
+    // aplicação têm só o dia e ficam na ordem em que foram criados. No mesmo dia, o da
+    // aplicação vem depois dos da carga: foi registrado agora, com a base já carregada.
     const eventos = carga.eventos.map((e) => Object.assign({ origem: 'carga' }, e))
-      .concat(registros.eventos.map((e) => Object.assign({ origem: 'app' }, e)));
+      .concat(registros.eventos.map((e) => Object.assign({ origem: 'app' }, e)))
+      .sort((a, b) => comparar(soData(a.data_evento), soData(b.data_evento)) ||
+        (a.origem === b.origem ? 0 : (a.origem === 'carga' ? -1 : 1)));
 
     // Pedido da carga e pedido novo entram na mesma lista e passam pelas mesmas regras.
     const solicitacoes = carga.solicitacoes.concat(registros.solicitacoes);
     // A conversa segue a data de referência, como os eventos: mensagem de outro dia ainda não existe.
     const mensagens = (registros.mensagens || []).filter((m) => m.data <= dataReferencia);
 
+    // Agrupa uma vez por pedido, em vez de percorrer a lista inteira para cada um.
+    const eventosDo = agruparPorPedido(eventos);
+    const mensagensDo = agruparPorPedido(mensagens);
+
     return solicitacoes.map((s) => situacaoDe(
       s,
-      eventos.filter((e) => e.solicitacao_id === s.solicitacao_id),
+      eventosDo.get(s.solicitacao_id) || [],
       empresas.get(s.empresa_id) || null,
       dataReferencia,
-      mensagens.filter((m) => m.solicitacao_id === s.solicitacao_id),
+      mensagensDo.get(s.solicitacao_id) || [],
     ));
+  }
+
+  function agruparPorPedido(lista) {
+    const grupos = new Map();
+    for (const item of lista) {
+      if (!grupos.has(item.solicitacao_id)) grupos.set(item.solicitacao_id, []);
+      grupos.get(item.solicitacao_id).push(item);
+    }
+    return grupos;
   }
 
   function situacaoDe(solicitacao, eventos, empresa, dataReferencia, mensagens) {
@@ -396,6 +412,12 @@ var Dominio = (function () {
     return prefixo + '-' + String(maior + 1).padStart(3, '0');
   }
 
+  // Prazo aceito para pedido novo: de um ano antes a cinco anos depois da abertura.
+  function faixaDoPrazo(dataReferencia) {
+    const ano = Number(dataReferencia.slice(0, 4));
+    return { min: (ano - 1) + dataReferencia.slice(4), max: (ano + 5) + dataReferencia.slice(4) };
+  }
+
   // Valida só o que o case chama de essencial: campo preenchido e com valor que
   // existe. Devolve { solicitacao } quando está tudo certo ou { erros } com uma
   // mensagem por campo. Quem chama é que grava.
@@ -418,8 +440,12 @@ var Dominio = (function () {
 
     // Prazo que já passou é aceito: o case diz que atraso vale também para pedido
     // novo. O pedido nasce em atraso e a tela avisa.
+    // O limite pega ano digitado errado (0202, 1900), que viraria milhares de dias de atraso.
+    const faixa = faixaDoPrazo(dataReferencia);
     if (!prazo) erros.prazo_desejado = 'Informe o prazo desejado.';
-    else if (!dataValida(prazo)) erros.prazo_desejado = 'Essa data não existe.';
+    else if (/^\d{4}-\d{2}-\d{2}$/.test(prazo) && (prazo < faixa.min || prazo > faixa.max)) {
+      erros.prazo_desejado = 'Confira o ano: o prazo vai de ' + formatarData(faixa.min) + ' a ' + formatarData(faixa.max) + '.';
+    } else if (!dataValida(prazo)) erros.prazo_desejado = 'Essa data não existe.';
 
     if (!comercial_id) erros.comercial_id = 'Escolha o perfil comercial.';
 
@@ -581,6 +607,7 @@ var Dominio = (function () {
     tempoMedio,
     previsoes,
     previsaoParaNovo,
+    faixaDoPrazo,
     abrirSolicitacao,
     registrarEtapa,
     registrarMensagem,

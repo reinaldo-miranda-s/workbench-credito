@@ -74,9 +74,39 @@ const QUEBRAS = [
     para: "data_evento: '2026-01-01',",
   },
   {
-    regra: 'Eventos criados na aplicação vêm depois de todos os da carga',
-    de: "carga.eventos.map((e) => Object.assign({ origem: 'carga' }, e))\n      .concat(registros.eventos.map((e) => Object.assign({ origem: 'app' }, e)));",
-    para: "registros.eventos.map((e) => Object.assign({ origem: 'app' }, e))\n      .concat(carga.eventos.map((e) => Object.assign({ origem: 'carga' }, e)));",
+    regra: 'Vale a data: evento futuro da carga passa à frente de evento antigo da aplicação',
+    de: "      .sort((a, b) => comparar(soData(a.data_evento), soData(b.data_evento)) ||\n        (a.origem === b.origem ? 0 : (a.origem === 'carga' ? -1 : 1)));",
+    para: ';',
+  },
+  {
+    regra: 'No mesmo dia, o evento da aplicação vem depois dos da carga',
+    de: "(a.origem === b.origem ? 0 : (a.origem === 'carga' ? -1 : 1))",
+    para: 'comparar(a.data_evento, b.data_evento)',
+  },
+  {
+    regra: 'Pedido novo vai para o analista com menos pedidos com Riscos',
+    de: '(a.comRiscos < menor.comRiscos ? a : menor)',
+    para: '(a.comRiscos > menor.comRiscos ? a : menor)',
+  },
+  {
+    regra: 'Pedido esperando o Comercial não pesa na distribuição',
+    de: "comRiscos: dele.filter((s) => s.comQuem === 'RISCOS').length,",
+    para: 'comRiscos: dele.filter((s) => s.aberta).length,',
+  },
+  {
+    regra: 'Previsão conta só os pedidos na frente na fila do mesmo analista',
+    de: 'const naFrente = posicao[s.responsavel] || 0;\n      posicao[s.responsavel] = naFrente + 1;',
+    para: "const naFrente = posicao.todos || 0;\n      posicao.todos = naFrente + 1;",
+  },
+  {
+    regra: 'Devolver para análise exige anexo',
+    de: "else if (dados.devolver && !anexos.length) erros.anexos",
+    para: 'else if (false) erros.anexos',
+  },
+  {
+    regra: 'O documento do Comercial devolve o pedido para quem pediu',
+    de: 'riscos_id: atual.responsavel, // volta para quem pediu',
+    para: "riscos_id: 'RIS-01',",
   },
   {
     regra: 'Pedido novo passa pelas mesmas regras da carga (atraso inclusive)',
@@ -90,8 +120,8 @@ const QUEBRAS = [
   },
   {
     regra: 'Número de evento descartado da carga não é reaproveitado',
-    de: 'const ids = carga.idsDeEventos.concat(',
-    para: 'const ids = carga.eventos.map((e) => e.evento_id).concat(',
+    de: 'const idsDeEventos = (carga, registros) => carga.idsDeEventos.concat(',
+    para: 'const idsDeEventos = (carga, registros) => carga.eventos.map((e) => e.evento_id).concat(',
   },
   {
     regra: 'Hipótese: na fila, a prioridade só desempata pedidos de mesmo prazo',

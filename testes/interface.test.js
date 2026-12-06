@@ -311,7 +311,9 @@ describe('Andamento por Riscos', () => {
     await page.getByLabel('Buscar por código ou empresa').fill('ficticia 05');
     assert.deepEqual(await codigosDaFila(page), ['SOL-005']);
     assert.equal(await focoEm(page), 'busca');
-    assert.equal(await texto(page.locator('#anuncio')), 'Mostrando 1 de 12 · Com Riscos · busca por "ficticia 05"', 'o leitor de tela é avisado');
+    // O aviso espera a pessoa parar de digitar, para o leitor de tela não falar a cada letra.
+    assert.doesNotMatch(await texto(page.locator('#anuncio')), /busca por/, 'durante a digitação, nada é anunciado');
+    await page.waitForFunction(() => document.getElementById('anuncio').textContent === 'Mostrando 1 de 12 · Com Riscos · busca por "ficticia 05"');
 
     await page.getByLabel('Buscar por código ou empresa').fill('sol-006');
     assert.deepEqual(await codigosDaFila(page), ['SOL-006']);
@@ -605,6 +607,76 @@ describe('Previsão, conversa e analistas', () => {
   });
 });
 
+describe('Ajustes da revisão', () => {
+  test('endereço com pedido que não existe diz isso, em vez de mostrar outro pedido', async () => {
+    const page = await abrir('#/riscos/SOL-999');
+    assert.equal(await texto(page.locator('#titulo-detalhe')), 'SOL-999 não encontrada');
+    assert.match(await texto(page.locator('#painel-detalhe')), /Voltar para a fila/);
+  });
+
+  test('o atalho de motivo não repete o que já está escrito', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    await page.getByRole('radio', { name: 'Aguardando documentos' }).check();
+    await page.getByRole('button', { name: 'Balancete recente' }).click();
+    await page.getByRole('button', { name: 'Balancete recente' }).click();
+    assert.equal(await page.locator('#mudanca-motivo').inputValue(), 'Balancete recente');
+  });
+
+  test('o Comercial vê no topo quantos pedidos esperam por ele e chega ao primeiro com um clique', async () => {
+    const page = await abrir();
+    await page.getByLabel('Perfil simulado').selectOption('COM-02');
+    assert.equal(await texto(page.locator('#esperando-voce')), '1 pedido esperando você Ir para o pedido');
+    await page.getByRole('button', { name: 'Ir para o pedido' }).click();
+    assert.equal(await focoEm(page), 'responder-SOL-007');
+    await page.getByLabel('Perfil simulado').selectOption('COM-01');
+    assert.equal(await page.locator('#esperando-voce').count(), 1, 'COM-01 tem a SOL-003 esperando');
+  });
+
+  test('a janela de consulta tem Fechar no topo, ao alcance no celular', async () => {
+    const page = await abrir('#/gestao');
+    await page.getByRole('button', { name: 'SOL-002' }).click();
+    await page.locator('#fechar-dialogo-topo').click();
+    assert.equal(await janelaAberta(page), false);
+    assert.equal(await focoEm(page), 'ver-SOL-002');
+  });
+
+  test('os outros pedidos da empresa levam ao pedido', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    await page.locator('.ficha').getByRole('link', { name: 'SOL-007' }).click();
+    await focoChegaEm(page, 'titulo-detalhe');
+    assert.match(await texto(page.locator('#titulo-detalhe')), /SOL-007/);
+  });
+
+  test('texto com quebra de linha aparece com as quebras', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    await page.getByRole('radio', { name: 'Aguardando documentos' }).check();
+    await page.locator('#mudanca-motivo').fill('1. Balanço 2025\n2. DRE');
+    await page.getByRole('button', { name: 'Registrar mudança' }).click();
+    await focoChegaEm(page, 'feito');
+    assert.equal(await page.locator('.pendencia p').first().evaluate((el) => el.innerText), 'Falta: 1. Balanço 2025\n2. DRE');
+  });
+
+  test('a tabela da Gestão só vira parada de Tab quando precisa rolar', async () => {
+    const page = await abrir('#/gestao');
+    assert.equal(await page.locator('.rolagem').getAttribute('tabindex'), null, 'em 1280 px ela cabe');
+    await page.setViewportSize({ width: 375, height: 700 });
+    await irPara(page, '#/comercial');
+    await irPara(page, '#/gestao');
+    assert.equal(await page.locator('.rolagem').getAttribute('tabindex'), '0', 'estreita, ela rola e o teclado precisa chegar nela');
+  });
+
+  test('com muitos pedidos em aberto, o aviso da empresa mostra três e diz quantos faltam', async () => {
+    const page = await abrir();
+    for (let n = 0; n < 3; n++) {
+      await enviarPedido(page, { ...PEDIDO, empresa: 'EMP-001' });
+      await page.getByRole('button', { name: 'Abrir outra solicitação' }).click();
+    }
+    await page.getByLabel('Empresa', { exact: true }).selectOption('EMP-001');
+    assert.match(await texto(page.locator('#dica-empresa')), /5 pedidos em aberto: SOL-001 \(Em análise\), SOL-007 \(Aguardando documentos\), SOL-013 \(Recebida\) e mais 2\./);
+    assert.equal(await page.locator('#dica-empresa button').count(), 3);
+  });
+});
+
 // ---------- Gestão ----------
 
 describe('Gestão', () => {
@@ -739,17 +811,17 @@ describe('Tratamento da carga', () => {
     assert.deepEqual(await indicadores(page), { abertas: 9, aguardandoDocumentos: 3, emAtraso: 4 });
   });
 
-  test('evento registrado na aplicação fica depois de todos os da carga, e o histórico marca qual define a etapa', async () => {
+  test('vale a data: o EVT-014 (03/12) passa à frente do evento registrado na aplicação em 01/12, e o histórico marca qual define a etapa', async () => {
     const page = await abrir();
     await mudarEtapa(page, 'SOL-005', 'Em análise');
+    assert.match(await texto(page.locator('.detalhe__topo')), /Em análise/, 'em 01/12 vale o evento novo');
     await simular(page, '2026-12-03');
 
-    // Em 03/12 o EVT-014 (Concluída) já vale, mas o evento criado na aplicação continua sendo o mais recente.
-    assert.match(await texto(page.locator('.detalhe__topo')), /Em análise/);
+    assert.match(await texto(page.locator('.detalhe__topo')), /Concluída/);
     const linhas = await textosDe(page.locator('.historico li'));
-    assert.match(linhas[0], /EVT-016/);
+    assert.match(linhas[0], /EVT-014/);
     assert.match(linhas[0], /etapa atual/);
-    assert.match(linhas[1], /EVT-014/);
+    assert.match(linhas[1], /EVT-016/);
     assert.equal(linhas.filter((linha) => linha.includes('etapa atual')).length, 1, 'só um evento define a etapa');
   });
 
