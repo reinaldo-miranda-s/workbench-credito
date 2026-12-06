@@ -624,6 +624,7 @@
       }
       if (campo.name === 'tipo') {
         document.getElementById('documentos-necessarios').innerHTML = Telas.documentosNecessarios(tela.rascunho.tipo);
+        document.getElementById('dica-tipo').textContent = Telas.descricaoDoTipo(tela.rascunho.tipo);
       }
       // Prazo e prioridade mudam a posição na fila: só a previsão é refeita, para não
       // recriar o campo de data no meio da digitação. A região avisa o leitor de tela sozinha.

@@ -44,7 +44,7 @@ Uma ferramenta automática encontra só uma parte dos problemas. O que depende d
 | 3.1.1 Idioma | `lang="pt-BR"` |
 | 3.2.2 Em entrada | Escolher uma opção não muda de tela nem move o foco. O que muda é o conteúdo abaixo: a lista filtrada, o aviso da empresa ou o campo de motivo, que passa a obrigatório |
 | 3.3.1 e 3.3.3 Erros | Cada erro diz o que falta e como corrigir, em texto, junto do campo e num resumo no topo com atalho para cada campo. O que foi digitado continua no formulário |
-| 3.3.2 Rótulos e instruções | "Todos os campos são obrigatórios" antes do formulário. No andamento, o campo de motivo diz se é obrigatório ou opcional |
+| 3.3.2 Rótulos e instruções | No cadastro, o único campo opcional (Documentos) diz isso no rótulo, e os obrigatórios têm `required`. As instruções aparecem quando importam: a linha do tipo depois da escolha, o aviso de prazo vencido quando a data é digitada. No andamento, o campo de motivo diz se é obrigatório ou opcional |
 | 3.3.4 Prevenção de erro | Apagar o que foi criado pede confirmação, e o foco começa no botão que não apaga |
 | 3.3.7 Entrada redundante | A empresa é escolhida, não digitada. O rascunho do pedido sobrevive a recarregar a página |
 | 4.1.2 Nome, função, valor | Filtros, indicadores, analistas da Gestão, a escolha entre Fila e Quadro e o botão "Tema escuro" informam se estão ligados (`aria-pressed`). O botão "Mover" diz no nome qual pedido move. A tela e o pedido atuais são marcados (`aria-current`). Todo campo diz se está inválido, com `aria-invalid` escrito como "true" ou "false": sem o atributo, o navegador anunciava como inválido o campo obrigatório ainda vazio. O erro fica ligado ao campo por `aria-describedby` |

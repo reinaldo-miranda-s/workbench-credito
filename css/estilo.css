@@ -524,9 +524,14 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .lista-simples ul { margin-top: 4px; display: grid; gap: 2px; color: var(--tinta-2); }
 
 /* Listas dentro de dica: documentos do tipo e pedidos da empresa. */
-.documentos ul, .situacoes { list-style: disc; padding-left: 1.25em; margin: 4px 0 6px; font-size: var(--pequeno); color: var(--tinta-2); }
-.situacoes { color: inherit; }
-.documentos li, .situacoes li { margin: 2px 0; }
+.situacoes { list-style: disc; padding-left: 1.25em; margin: 4px 0 2px; }
+.situacoes li { margin: 2px 0; }
+.dica:empty, .previsao-do-pedido:empty { display: none; }
+.dica--depois { margin: 6px 0 0; }
+/* Documentos do tipo: etiquetas, que se leem de relance, em vez de lista com marcador. */
+.etiquetas { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.etiquetas li { background: var(--dentro); color: var(--tinta); border-radius: var(--pilula); padding: 3px 10px; font-size: var(--miudo); }
+.previsao-do-pedido__aviso { color: var(--atraso); font-size: var(--pequeno); font-weight: 600; margin-top: 4px; }
 
 /* ---------- Quadro de Riscos ---------- */
 

@@ -156,11 +156,14 @@ var Telas = (function () {
   }
 
   // Grupo de botões de rádio (tipo, prioridade, nova etapa). O navegador cuida das setas e do foco.
-  function grupoDeOpcoes(grupo, legenda, valores, marcado, erro, dica) {
+  // dicaQueMuda: a linha de dica existe mesmo vazia, porque app.js troca o texto dela
+  // quando a escolha muda, sem redesenhar o formulário.
+  function grupoDeOpcoes(grupo, legenda, valores, marcado, erro, dica, dicaQueMuda) {
+    const temDica = dica || dicaQueMuda;
     return `
-      <fieldset class="campo${erro ? ' campo--erro' : ''}"${descritoPor(dica && 'dica-' + grupo, erro && 'erro-' + grupo)}>
+      <fieldset class="campo${erro ? ' campo--erro' : ''}"${descritoPor(temDica && 'dica-' + grupo, erro && 'erro-' + grupo)}>
         <legend>${legenda}</legend>
-        ${dica ? '<p class="dica" id="dica-' + grupo + '">' + dica + '</p>' : ''}
+        ${temDica && !dicaQueMuda ? '<p class="dica" id="dica-' + grupo + '">' + dica + '</p>' : ''}
         ${erroDoCampo(erro, grupo)}
         <div class="opcoes">
           ${valores.map((valor) => `
@@ -169,6 +172,7 @@ var Telas = (function () {
               ${esc(D.rotulo(valor))}
             </label>`).join('')}
         </div>
+        ${dicaQueMuda ? '<p class="dica dica--depois" id="dica-' + grupo + '">' + (dica || '') + '</p>' : ''}
       </fieldset>`;
   }
 
@@ -251,7 +255,6 @@ var Telas = (function () {
 
     return `
       <h2 id="titulo-pedido">Nova solicitação</h2>
-      <p class="dica">Todos os campos são obrigatórios, menos os documentos.</p>
       <form id="form-pedido" novalidate>
         ${resumoDeErros(erros, CAMPOS_DO_PEDIDO)}
         <div class="${classe('empresa_id')}">
@@ -264,29 +267,28 @@ var Telas = (function () {
           <div id="dica-empresa">${dicaDaEmpresa(foto, rascunho.empresa_id, tela.perfilComercial)}</div>
         </div>
 
-        ${grupoDeOpcoes('tipo', 'Tipo', D.TIPOS, rascunho.tipo, erros.tipo, 'Crédito novo: empresa ainda sem limite. Revisão de limite: mudar valor, prazo ou garantia do limite atual. Renovação: análise periódica com documentos novos.')}
+        ${grupoDeOpcoes('tipo', 'Tipo', D.TIPOS, rascunho.tipo, erros.tipo, esc(DESCRICAO_DO_TIPO[rascunho.tipo] || ''), true)}
 
         <div class="${classe('descricao')}">
           <label for="pedido-descricao">Descrição do crédito</label>
-          <p class="dica" id="dica-descricao">Produto, valor, prazo da operação e garantias: o que Riscos precisa para começar sem voltar a perguntar.</p>
+          <p class="dica" id="dica-descricao">Produto, valor, prazo e garantias.</p>
           ${erroDoCampo(erros.descricao, 'descricao')}
           <textarea id="pedido-descricao" name="descricao" rows="3" maxlength="500" required${invalido(erros.descricao)}${descritoPor('dica-descricao', erros.descricao && 'erro-descricao')}>${esc(rascunho.descricao)}</textarea>
         </div>
 
         <div class="lado-a-lado">
-          ${grupoDeOpcoes('prioridade', 'Prioridade', D.PRIORIDADES, rascunho.prioridade, erros.prioridade, 'Desempata pedidos com o mesmo prazo. Não muda o prazo.')}
+          ${grupoDeOpcoes('prioridade', 'Prioridade', D.PRIORIDADES, rascunho.prioridade, erros.prioridade)}
           <div class="${classe('prazo_desejado')}">
             <label for="pedido-prazo">Prazo desejado</label>
-            <p class="dica" id="dica-prazo">Dia em que você precisa da resposta. Se já passou, o pedido entra em atraso.</p>
             ${erroDoCampo(erros.prazo_desejado, 'prazo_desejado')}
-            <input type="date" id="pedido-prazo" name="prazo_desejado" value="${esc(rascunho.prazo_desejado)}" required${invalido(erros.prazo_desejado)}${descritoPor('dica-prazo', erros.prazo_desejado && 'erro-prazo_desejado')}>
+            <input type="date" id="pedido-prazo" name="prazo_desejado" value="${esc(rascunho.prazo_desejado)}" required${invalido(erros.prazo_desejado)}${descritoPor(erros.prazo_desejado && 'erro-prazo_desejado')}>
           </div>
         </div>
 
         <div class="${classe('anexos')}">
           <label for="pedido-anexos">Documentos <span class="marca-campo">(opcional)</span></label>
           <div class="documentos" id="documentos-necessarios">${documentosNecessarios(rascunho.tipo)}</div>
-          <p class="dica" id="dica-pedido-anexos">Enviar agora evita que o pedido volte para você parado em Aguardando documentos. PDF, PNG ou JPG, até 1 MB cada. Se o envio for recusado, escolha os arquivos de novo.</p>
+          <p class="dica" id="dica-pedido-anexos">PDF, PNG ou JPG, até 1 MB cada.</p>
           ${erroDoCampo(erros.anexos, 'pedido-anexos')}
           <input type="file" id="pedido-anexos" name="anexos" multiple accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"${invalido(erros.anexos)}${descritoPor('documentos-necessarios', 'dica-pedido-anexos', erros.anexos && 'erro-pedido-anexos')}>
         </div>
@@ -302,21 +304,32 @@ var Telas = (function () {
   // Muda enquanto a pessoa escolhe prazo e prioridade: app.js troca só este pedaço.
   function previsaoDoPedido(foto, rascunho) {
     const p = D.previsaoParaNovo(foto.lista, foto.carga.perfis.riscos, foto.dataDaBase, rascunho);
-    if (!p) return '<p class="dica">Ainda não há pedido concluído na base para prever a resposta.</p>';
-    const depoisDoPrazo = /^\d{4}-\d{2}-\d{2}$/.test(rascunho.prazo_desejado) && p.data > rascunho.prazo_desejado;
+    const prazoValido = /^\d{4}-\d{2}-\d{2}$/.test(rascunho.prazo_desejado);
+    const vencido = prazoValido && rascunho.prazo_desejado < foto.dataDaBase;
+    const aviso = vencido
+      ? '<p class="previsao-do-pedido__aviso">O prazo já passou: o pedido nasce em atraso.</p>'
+      : (p && prazoValido && p.data > rascunho.prazo_desejado
+        ? '<p class="previsao-do-pedido__aviso">Depois do prazo desejado: combine com Riscos pela conversa.</p>' : '');
+    if (!p) return aviso;
     return `
-      <p><strong>Previsão de resposta: ${data(p.data)}</strong>, em ${plural(p.dias, 'dia', 'dias')}.
-        Vai para ${esc(p.analista)}, que tem ${p.naFrente ? plural(p.naFrente, 'pedido', 'pedidos') + ' na frente' : 'a fila livre'}.</p>
-      <p class="apagado">Conta: ${p.naFrente + 1} × ${decimal(D.tempoMedio(foto.lista))} dias, o tempo médio entre abertura e conclusão na base.</p>
-      ${depoisDoPrazo ? '<p class="dica dica--atencao">O prazo desejado é antes da previsão. Se a data não pode mudar, combine com Riscos pela conversa do pedido.</p>' : ''}`;
+      <p><strong>Resposta prevista: ${data(p.data)}</strong> (em ${plural(p.dias, 'dia', 'dias')})
+        <span class="apagado">· ${esc(p.analista)}, ${p.naFrente ? plural(p.naFrente, 'pedido', 'pedidos') + ' na frente' : 'fila livre'}</span></p>
+      ${aviso}`;
   }
+
+  // Uma linha só, sobre o tipo escolhido: as três explicações juntas eram um parágrafo.
+  const DESCRICAO_DO_TIPO = {
+    NOVA_ANALISE: 'Empresa ainda sem limite.',
+    REVISAO: 'Mudar valor, prazo ou garantia do limite atual.',
+    ATUALIZACAO: 'Análise periódica, com documentos novos.',
+  };
 
   // O que Riscos costuma pedir para o tipo escolhido. Muda junto com o tipo.
   function documentosNecessarios(tipo) {
     const lista = D.DOCUMENTOS_POR_TIPO[tipo];
-    if (!lista) return '<p class="dica">Escolha o tipo para ver os documentos que Riscos costuma pedir.</p>';
-    return '<p class="dica">Para ' + esc(D.rotulo(tipo).toLowerCase()) + ', Riscos costuma pedir:</p>' +
-      '<ul>' + lista.map((d) => '<li>' + esc(d) + '</li>').join('') + '</ul>';
+    if (!lista) return '';
+    return '<p class="dica" id="titulo-documentos">Riscos costuma pedir:</p>' +
+      '<ul class="etiquetas" aria-labelledby="titulo-documentos">' + lista.map((d) => '<li>' + esc(d) + '</li>').join('') + '</ul>';
   }
 
   // A mesma empresa pode ter vários pedidos, e eles não se misturam. O aviso evita abrir
@@ -338,7 +351,7 @@ var Telas = (function () {
         <ul class="situacoes">
           ${mostrados.map((s) => `<li>${codigo(s)} · ${esc(D.rotulo(s.etapa))} · ${dono(s)} · analista ${esc(s.responsavel || 'a definir')}</li>`).join('')}
         </ul>
-        <p>${resto ? 'E mais ' + resto + '. ' : ''}Confira antes de abrir outro.</p>
+        ${resto ? '<p>E mais ' + resto + '.</p>' : ''}
       </div>`;
   }
 
@@ -1003,6 +1016,7 @@ var Telas = (function () {
     previsaoDoPedido,
     dicaDaEmpresa,
     documentosNecessarios,
+    descricaoDoTipo: (tipo) => DESCRICAO_DO_TIPO[tipo] || '',
     gestao,
     relogio,
     faixaDeSimulacao,

@@ -203,11 +203,23 @@ describe('Entrada pelo Comercial', () => {
     assert.match(await texto(page.locator('.confirmacao')), /SOL-014/);
   });
 
-  test('o tipo diz o que cada opção quer dizer', async () => {
+  test('o tipo explica só a opção escolhida, numa linha', async () => {
     const page = await abrir();
     assert.deepEqual(await textosDe(page.locator('#form-pedido fieldset').first().locator('.opcao')), ['Crédito novo', 'Revisão de limite', 'Renovação']);
-    assert.match(await texto(page.locator('#dica-tipo')), /Crédito novo: empresa ainda sem limite\. Revisão de limite: mudar valor, prazo ou garantia do limite atual\. Renovação: análise periódica com documentos novos\./);
+    assert.equal(await texto(page.locator('#dica-tipo')), '', 'antes de escolher, nada de texto');
+    await page.getByRole('radio', { name: 'Revisão de limite' }).check();
+    assert.equal(await texto(page.locator('#dica-tipo')), 'Mudar valor, prazo ou garantia do limite atual.');
+    await page.getByRole('radio', { name: 'Renovação' }).check();
+    assert.equal(await texto(page.locator('#dica-tipo')), 'Análise periódica, com documentos novos.');
     assert.equal(await page.getByRole('group', { name: 'Tipo' }).getAttribute('aria-describedby'), 'dica-tipo');
+    assert.equal(await focoEm(page), 'tipo-ATUALIZACAO', 'só a linha muda: o foco fica na opção');
+  });
+
+  test('o formulário não repete instruções: sem dicas de prioridade e prazo, e o único campo opcional diz que é', async () => {
+    const page = await abrir();
+    assert.doesNotMatch(await texto(page.locator('#form-pedido')), /Todos os campos|Desempata|Dia em que você precisa|Confira antes|Conta:/);
+    assert.equal(await page.locator('#form-pedido .marca-campo').count(), 1);
+    assert.match(await texto(page.locator('label[for="pedido-anexos"]')), /\(opcional\)/);
   });
 
   test('o pedido sai com o perfil comercial que está escolhido', async () => {
@@ -503,12 +515,15 @@ describe('Previsão, conversa e analistas', () => {
     await page.getByRole('radio', { name: 'Alta' }).check();
     await page.getByLabel('Prazo desejado').fill('2026-12-05');
     const previsao = page.locator('#previsao-do-pedido');
-    assert.match(await texto(previsao), /Previsão de resposta: 07\/12\/2026, em 6 dias\. Vai para RIS-02, que tem 2 pedidos na frente\./);
-    assert.match(await texto(previsao), /Conta: 3 × 2 dias/);
-    assert.match(await texto(previsao), /O prazo desejado é antes da previsão/);
+    assert.match(await texto(previsao), /Resposta prevista: 07\/12\/2026 \(em 6 dias\) · RIS-02, 2 pedidos na frente/);
+    assert.match(await texto(previsao), /Depois do prazo desejado/);
 
     await page.getByLabel('Prazo desejado').fill('2026-12-10');
-    assert.doesNotMatch(await texto(previsao), /antes da previsão/, 'com prazo depois da previsão, não há aviso');
+    assert.doesNotMatch(await texto(previsao), /Depois do prazo/, 'com prazo depois da previsão, não há aviso');
+    // O aviso de prazo vencido só aparece quando acontece.
+    await page.getByLabel('Prazo desejado').fill('2026-11-30');
+    assert.match(await texto(previsao), /O prazo já passou: o pedido nasce em atraso\./);
+    await page.getByLabel('Prazo desejado').fill('2026-12-10');
     assert.equal(await focoEm(page), 'pedido-prazo', 'só a previsão é refeita: o foco continua no campo de data');
     await captura(page, '18-cadastro-com-previsao');
   });
@@ -687,7 +702,7 @@ describe('Documentos na abertura', () => {
   test('o formulário diz os documentos de cada tipo, e o que vai junto entra na conversa do pedido', async () => {
     const page = await abrir();
     const docs = page.locator('#documentos-necessarios');
-    assert.match(await texto(docs), /Escolha o tipo/);
+    assert.equal(await texto(docs), '', 'sem tipo, sem lista');
     await page.getByRole('radio', { name: 'Crédito novo' }).check();
     assert.match(await texto(docs), /Contrato social e última alteração/);
     await page.getByRole('radio', { name: 'Renovação' }).check();
