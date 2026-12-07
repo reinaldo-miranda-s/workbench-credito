@@ -89,6 +89,7 @@
     filtroGestao: 'TODAS',
     dialogo: null,           // janela aberta: { tipo, id, erro, dia, confirmar, feito, voltarPara }
     tema: ['claro', 'escuro'].includes(preferencias.tema) ? preferencias.tema : null, // null: segue o sistema
+    menuConta: false,        // menu da conta aberto
   };
 
   // Tudo o que as telas mostram sai daqui, de uma leitura só.
@@ -106,6 +107,7 @@
       referencia,
       simulando: tela.dataSimulada !== null,
       areaFixa: sessao && sessao.area, // conta de uma área só: sem atalhos para as outras
+      sessao,
     };
   }
 
@@ -166,7 +168,6 @@
       else link.removeAttribute('aria-current');
     }
     elRelogio.innerHTML = Telas.relogio(foto);
-    document.getElementById('usuario-logado').innerHTML = Telas.usuarioLogado(tela, sessao);
     elRelogio.classList.toggle('relogio--simulando', foto.simulando);
     document.getElementById('faixa-de-simulacao').innerHTML = Telas.faixaDeSimulacao(foto);
 
@@ -596,6 +597,7 @@
   }
 
   function sair() {
+    tela.menuConta = false;
     Acesso.sair(armazemSessao);
     sessao = null;
     fecharDialogo();
@@ -649,6 +651,10 @@
     'ver': (el) => abrirDialogo('consulta', el.dataset.id),
     'abrir-notificacoes': () => abrirDialogo('notificacoes'),
     'sair': () => sair(),
+    'menu-conta': () => {
+      tela.menuConta = !tela.menuConta;
+      desenhar();
+    },
     'corrigir': (el) => {
       tela.correcao = CORRECAO_VAZIA;
       abrirDialogo('corrigir', el.dataset.id);
@@ -798,7 +804,19 @@
     },
   };
 
+  // O menu da conta fecha com um clique fora dele ou com Esc; com Esc, o foco volta ao botão.
+  function fecharMenuDaConta(focarBotao) {
+    if (!tela.menuConta) return;
+    tela.menuConta = false;
+    desenhar();
+    if (focarBotao) focar('conta');
+  }
+  document.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Escape' && tela.menuConta && !elDialogo.open) fecharMenuDaConta(true);
+  });
+
   document.addEventListener('click', (evento) => {
+    if (tela.menuConta && !evento.target.closest('.conta')) fecharMenuDaConta(false);
     const el = evento.target.closest('[data-acao]');
     if (el) acoes[el.dataset.acao](el, evento);
   });

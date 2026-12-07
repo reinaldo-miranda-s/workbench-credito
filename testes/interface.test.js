@@ -887,20 +887,40 @@ describe('Entrada com e-mail e senha', () => {
     await page.keyboard.press('Enter');
     await focoChegaEm(page, 'titulo-da-tela');
     assert.equal(await texto(page.locator('#titulo-da-tela')), 'Gestão');
-    assert.equal(await texto(page.locator('#usuario-logado')), 'TE Conectado como teste@teste.com.br GES-01 · Gestão Sair');
     assert.equal(await texto(page.locator('#anuncio')), 'Conectado como teste@teste.com.br.');
+    // A conta fica num botão redondo no cabeçalho da tela; o menu abre com o perfil, a área e Sair.
+    assert.equal(await page.locator('.topo #sair').count(), 0, 'o topo não tem mais o bloco do usuário');
+    const conta = page.getByRole('button', { name: 'Conta de teste@teste.com.br' });
+    assert.equal(await conta.getAttribute('aria-expanded'), 'false');
+    await conta.click();
+    assert.equal(await conta.getAttribute('aria-expanded'), 'true');
+    assert.equal(await texto(page.locator('#menu-conta')), 'teste@teste.com.br Perfil GES-01 Área Gestão Sair');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#menu-conta').count(), 0, 'Esc fecha o menu');
+    assert.equal(await focoEm(page), 'conta', 'e o foco volta ao botão');
 
     await irPara(page, '#/riscos');
-    assert.match(await texto(page.locator('#usuario-logado')), /teste@teste\.com\.br RIS-01 · Riscos/);
+    await page.locator('#conta').click();
+    assert.match(await texto(page.locator('#menu-conta')), /Perfil RIS-01 Área Riscos/);
+    await page.locator('#titulo-da-tela').click();
+    assert.equal(await page.locator('#menu-conta').count(), 0, 'clicar fora fecha o menu');
     await irPara(page, '#/comercial');
     await page.getByLabel('Perfil simulado').selectOption('COM-02');
-    assert.match(await texto(page.locator('#usuario-logado')), /teste@teste\.com\.br COM-02 · Comercial/);
-    await page.locator('.topo').screenshot({ path: path.join(EVIDENCIAS, '43-usuario-conectado.png') });
+    const ordem = await page.locator('.cabecalho__direita > *').evaluateAll((els) => els.map((e) => e.id || e.className));
+    assert.deepEqual(ordem.slice(0, 2), ['conta', 'abrir-notificacoes'], 'a conta fica à esquerda das notificações');
+    await page.locator('#conta').click();
+    assert.match(await texto(page.locator('#menu-conta')), /Perfil COM-02 Área Comercial/);
+    const cab = await page.locator('.cabecalho').boundingBox();
+    const menu = await page.locator('#menu-conta').boundingBox();
+    await page.screenshot({ path: path.join(EVIDENCIAS, '43-usuario-conectado.png'),
+      clip: { x: cab.x, y: cab.y, width: cab.width, height: menu.y + menu.height + 16 - cab.y } });
+    await page.keyboard.press('Escape');
 
     // Recarregar mantém a sessão da aba.
     await page.reload();
     assert.equal(await page.locator('#entrada').isVisible(), false);
 
+    await page.locator('#conta').click();
     await page.getByRole('button', { name: 'Sair' }).click();
     assert.equal(await page.locator('#entrada').isVisible(), true);
     assert.equal(await focoEm(page), 'entrada-email');
@@ -916,9 +936,10 @@ describe('Entrada com e-mail e senha', () => {
     assert.equal(await texto(page.locator('#titulo-da-tela')), 'Riscos', 'pediu Gestão, mas a conta é de Riscos');
     assert.equal(page.url().endsWith('#/riscos'), true);
     assert.deepEqual(await page.locator('.areas a:visible').allInnerTexts(), ['Riscos']);
-    assert.equal(await texto(page.locator('#perfil-riscos')), 'Perfil RIS-02');
-    assert.equal(await page.locator('select#perfil-riscos').count(), 0);
-    assert.match(await texto(page.locator('#usuario-logado')), /riscos2@teste\.com\.br RIS-02 · Riscos/);
+    assert.equal(await page.locator('#perfil-riscos').count(), 0, 'conta de área não mostra nem troca o perfil');
+    assert.equal(await page.getByText('Perfil simulado').count(), 0);
+    await page.locator('#conta').click();
+    assert.equal(await texto(page.locator('#menu-conta')), 'riscos2@teste.com.br Perfil RIS-02 Área Riscos Sair');
 
     await irPara(page, '#/comercial');
     assert.equal(await texto(page.locator('#titulo-da-tela')), 'Riscos', 'o endereço de outra área volta para a dela');
@@ -1698,6 +1719,10 @@ describe('Acessibilidade', () => {
     await conferir('Diálogo Sobre os dados');
     await page.getByRole('button', { name: 'Restaurar a carga inicial' }).click();
     await conferir('Diálogo Sobre os dados pedindo confirmação');
+    await page.keyboard.press('Escape');
+
+    await page.locator('#conta').click();
+    await conferir('Menu da conta aberto');
     await page.keyboard.press('Escape');
 
     await page.locator('#relogio').click();

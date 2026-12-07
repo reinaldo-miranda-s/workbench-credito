@@ -129,12 +129,25 @@ main:focus { outline: none; }
 
 .topo__direita { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
-/* Usuário conectado: avatar, e-mail, perfil em uso e o botão de sair. */
-.usuario { display: flex; align-items: center; gap: 8px; margin: 0 4px 0 0; font-size: var(--miudo); color: var(--tinta-2); }
-.usuario:empty { display: none; }
-.usuario__quem { display: grid; line-height: 1.25; }
-.usuario__quem strong { color: var(--tinta); font-size: var(--pequeno); font-weight: 600; }
-.usuario__sair { font-size: var(--pequeno); margin-left: 2px; }
+/* Conta: botão redondo no cabeçalho da tela; o menu abre embaixo, alinhado à direita do botão (em tela estreita, à esquerda). */
+.conta { position: relative; }
+.conta__botao {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; padding: 0;
+  border: 1px solid transparent; background: var(--acao); color: #fff;
+}
+.conta__botao:hover { filter: brightness(0.92); }
+.conta__menu {
+  position: absolute; z-index: 20; top: calc(100% + 8px); right: 0; min-width: 240px;
+  background: var(--superficie); border-radius: var(--raio-cartao); box-shadow: var(--sombra);
+  border: 1px solid var(--linha); padding: 16px; display: grid; gap: 10px;
+}
+.conta .conta__email { margin: 0; font-weight: 600; color: var(--tinta); overflow-wrap: anywhere; }
+.conta__dados { margin: 0; display: grid; gap: 4px; font-size: var(--pequeno); }
+.conta__dados div { display: flex; gap: 6px; }
+.conta__dados dt { color: var(--tinta-2); }
+.conta__dados dd { margin: 0; color: var(--tinta); font-weight: 600; }
+.conta__sair { justify-self: stretch; }
+@media (max-width: 600px) { .conta__menu { right: auto; left: 0; } }
 
 /* Sem sessão, só a tela de entrada. */
 .sem-sessao .topo, .sem-sessao #tela, .sem-sessao .rodape { display: none; }
@@ -150,10 +163,6 @@ main:focus { outline: none; }
 .entrada form { display: grid; gap: 14px; margin-top: 4px; }
 .entrada .botao--principal { justify-self: start; }
 .entrada__nota { font-size: var(--miudo); color: var(--tinta-2); margin: 4px 0 0; }
-.usuario__avatar {
-  display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
-  background: var(--acao); color: #fff; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.02em;
-}
 
 .relogio {
   background: var(--campo); border: 1px solid transparent; border-radius: var(--pilula);

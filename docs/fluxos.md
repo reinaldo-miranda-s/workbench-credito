@@ -8,7 +8,7 @@ Cada fluxo abaixo diz quem faz, o que a tela pede, o que é gravado e onde o efe
 2. O e-mail é normalizado (sem espaços, minúsculo) e conferido: vazio, sem @ ou sem domínio dá erro no próprio campo.
 3. A senha é transformada em hash PBKDF2-SHA256 (210.000 iterações) junto com o e-mail. A conta é achada pelo hash: nem a senha nem os e-mails ficam escritos no código.
 4. Errou o e-mail ou a senha, a mensagem é a mesma ("E-mail ou senha não conferem"), para não dizer qual dos dois falhou.
-5. Deu certo: a sessão (e-mail, área, perfil e hora de entrada) fica na aba, e o topo mostra as iniciais, o e-mail, o perfil e a área. "Sair" encerra a sessão e volta para a entrada.
+5. Deu certo: a sessão (e-mail, área, perfil e hora de entrada) fica na aba. No cabeçalho de cada tela, à esquerda das notificações, um botão redondo com o ícone de perfil abre o menu da conta: e-mail, perfil, área e o botão "Sair", que encerra a sessão e volta para a entrada. Esc ou um clique fora fecha o menu.
 
 | Conta | Área | Perfil | O que vê |
 |---|---|---|---|
@@ -21,7 +21,7 @@ Cada fluxo abaixo diz quem faz, o que a tela pede, o que é gravado e onde o efe
 
 A senha de todas é `teste`. São contas de demonstração, sem nenhum dado real.
 
-Uma conta de área não vê os links das outras áreas nem o seletor de perfil, e um endereço digitado à mão para outra área volta para a dela.
+Uma conta de área não vê os links das outras áreas nem o perfil na tela (ele está no menu da conta), e um endereço digitado à mão para outra área volta para a dela.
 
 ## 2. Três áreas ao mesmo tempo
 

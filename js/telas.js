@@ -159,8 +159,8 @@ var Telas = (function () {
   }
 
   function seletorDePerfil(id, opcoes, atual, fixo) {
-    // Conta de um perfil só: mostra qual é, sem lista para trocar.
-    if (fixo) return `<p class="perfil" id="${id}">Perfil <strong>${esc(atual)}</strong></p>`;
+    // Conta de um perfil só: o perfil está no menu da conta, e não há o que trocar.
+    if (fixo) return '';
     return `
       <label class="perfil" for="${id}">Perfil simulado
         <select id="${id}">
@@ -275,6 +275,7 @@ var Telas = (function () {
       <div class="cabecalho">
         <h1 id="titulo-da-tela" tabindex="-1">Comercial</h1>
         <div class="cabecalho__direita">
+          ${conta(foto, tela)}
           <button type="button" class="botao botao--aviso" id="abrir-notificacoes" data-acao="abrir-notificacoes" aria-haspopup="dialog">Notificações${naoLidas
             ? ` <span class="contagem contagem--aviso" aria-hidden="true">${naoLidas}</span><span class="so-leitor">, ${plural(naoLidas, 'não lida', 'não lidas')}</span>` : ''}</button>
           ${seletorDePerfil('perfil-comercial', foto.carga.perfis.comercial, tela.perfilComercial, foto.areaFixa)}
@@ -570,6 +571,7 @@ var Telas = (function () {
       <div class="cabecalho">
         <h1 id="titulo-da-tela" tabindex="-1">Riscos</h1>
         <div class="cabecalho__direita">
+          ${conta(foto, tela)}
           ${seletorDeVista(tela)}
           ${seletorDePerfil('perfil-riscos', foto.carga.perfis.riscos, tela.perfilRiscos, foto.areaFixa)}
         </div>
@@ -1002,6 +1004,7 @@ var Telas = (function () {
           <h1 id="titulo-da-tela" tabindex="-1">Gestão</h1>
           <p>Posição em ${data(foto.referencia)}. Clique em um número para ver os pedidos que ele conta.</p>
         </div>
+        <div class="cabecalho__direita">${conta(foto, tela)}</div>
       </div>
 
       <div class="indicadores" role="group" aria-label="Indicadores">
@@ -1085,19 +1088,30 @@ var Telas = (function () {
   // ---------- Topo: data e avisos ----------
 
   // Texto do botão da data de referência.
-  // Quem está usando a tela. Não há login de verdade (o case pede sem senha e sem servidor):
-  // o usuário é o perfil escolhido na área. A Gestão tem um perfil só.
+  // Quem está conectado: um botão redondo no cabeçalho da tela. O menu mostra o e-mail, o
+  // perfil e a área, e é dele que se sai. A conta de teste usa o perfil escolhido na tela.
   const GESTOR = 'GES-01';
   const PAPEL = { comercial: 'Comercial', riscos: 'Riscos', gestao: 'Gestão' };
+  const ICONE_CONTA = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">' +
+    '<circle cx="12" cy="8" r="4" fill="currentColor"/><path d="M4 20.5c0-4.1 3.6-6.5 8-6.5s8 2.4 8 6.5z" fill="currentColor"/></svg>';
 
-  function usuarioLogado(tela, sessao) {
+  function conta(foto, tela) {
+    const sessao = foto.sessao;
     if (!sessao) return '';
-    const id = sessao.perfil || (tela.area === 'comercial' ? tela.perfilComercial : tela.area === 'riscos' ? tela.perfilRiscos : GESTOR);
-    const iniciais = sessao.email.slice(0, 2).toUpperCase();
-    return `<span class="usuario__avatar" aria-hidden="true">${esc(iniciais)}</span>
-      <span class="usuario__quem"><span class="so-leitor">Conectado como </span><strong>${esc(sessao.email)}</strong>
-        <span class="usuario__papel">${esc(id)} · ${PAPEL[tela.area]}</span></span>
-      <button type="button" class="link usuario__sair" id="sair" data-acao="sair">Sair</button>`;
+    const perfil = sessao.perfil || (tela.area === 'comercial' ? tela.perfilComercial : tela.area === 'riscos' ? tela.perfilRiscos : GESTOR);
+    return `
+          <div class="conta">
+            <button type="button" class="conta__botao" id="conta" data-acao="menu-conta" aria-label="Conta de ${esc(sessao.email)}" aria-expanded="${tela.menuConta}" aria-controls="menu-conta">${ICONE_CONTA}</button>
+            ${tela.menuConta ? `
+              <div class="conta__menu" id="menu-conta" role="group" aria-label="Conta">
+                <p class="conta__email">${esc(sessao.email)}</p>
+                <dl class="conta__dados">
+                  <div><dt>Perfil</dt> <dd>${esc(perfil)}</dd></div>
+                  <div><dt>Área</dt> <dd>${PAPEL[tela.area]}</dd></div>
+                </dl>
+                <button type="button" class="botao conta__sair" id="sair" data-acao="sair">Sair</button>
+              </div>` : ''}
+          </div>`;
   }
 
   // Tela de entrada. Os erros seguem o padrão dos formulários: resumo no topo e cada um no seu campo.
@@ -1401,7 +1415,6 @@ var Telas = (function () {
     descricaoDoTipo: (tipo) => DESCRICAO_DO_TIPO[tipo] || '',
     gestao,
     relogio,
-    usuarioLogado,
     entrada,
     faixaDeSimulacao,
     avisoDeArmazenamento,
