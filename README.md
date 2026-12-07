@@ -17,7 +17,7 @@ Use o link acima ou abra o `index.html`: não há instalação nem build. Contas
 | `riscos2@teste.com.br` | Só Riscos, perfil RIS-02 |
 | `gestao1@teste.com.br` | Só a Gestão |
 
-Três abas com três contas mostram o pedido andando entre as áreas. Os testes rodam com o Node 24:
+Os testes rodam com o Node 24:
 
 ```
 npm test                  regras do case, sem instalar nada
@@ -44,7 +44,7 @@ O pedido chega a Riscos por mensagem e planilha, quase sempre incompleto. O anal
 - **Ordem dos eventos:** vale a data (na carga, com hora); o maior `evento_id` só desempata. O evento criado na aplicação vem depois dos da carga do mesmo dia.
 - **Aguardando documentos** é a vez do Comercial; por isso o atraso aparece dividido. Quando ele anexa o que faltava, o pedido volta sozinho para Em análise, com o mesmo analista.
 - **Distribuição e previsão:** o pedido vai ao analista com menos pedidos com Riscos; a previsão é (pedidos na frente + 1) × o tempo médio dos concluídos. **SLA:** 3 dias, hipótese minha.
-- **Documentos por tipo**, agrupados pelos 5 Cs do crédito, são hipótese (pergunta 4): na abertura, aviso e não exigência. **Valor e garantia** são campos meus. **Prazo vencido** é aceito, e o pedido nasce em atraso.
+- **Documentos por tipo** (os 5 Cs do crédito) são hipótese (pergunta 4): aviso, não exigência. **Valor e garantia** são campos meus. **Prazo vencido** é aceito, e o pedido nasce em atraso.
 
 ## Fluxos e o pensamento de cada um
 
@@ -52,8 +52,9 @@ O passo a passo de cada tela, com o que é pedido e gravado, está em [docs/flux
 
 - **Entrada.** Cada área tem a sua conta e só vê a sua tela, como seria no banco; a conta de teste deixa quem avalia ver os três lados sem trocar de login.
 - **Comercial: abrir completo e saber de quem é a vez.** O problema nasce no pedido incompleto: a abertura já lista os documentos que o tipo costuma pedir e mostra a previsão de resposta. Quando Riscos pede algo, o pedido sobe como "Sua vez", e enviar o documento o devolve sozinho para a análise. Corrigir e cancelar viram eventos, para o histórico não mentir.
-- **Riscos: analisar sem precisar cobrar.** Fila por prazo ou quadro de quatro colunas. Cada etapa pede o que exige: pendência sem motivo não sai, porque o Comercial precisa saber o que mandar, e concluir pede resultado e parecer. A conversa e os anexos ficam no pedido, não espalhados em mensagem.
-- **Gestão: separar análise de espera.** O atraso aparece dividido entre Riscos e Comercial, e cada número filtra a lista que ele conta. O SLA de cada analista mede só o tempo com o pedido na mão dele: esperar documento não pune ninguém.
+- **Riscos: analisar sem precisar cobrar.** Fila por prazo ou quadro. Cada etapa pede o que exige: pendência sem motivo não sai (o Comercial precisa saber o que mandar), e concluir pede resultado e parecer.
+- **Conversa: aproximar as áreas.** Comercial e Riscos falam dentro do pedido, em balões com a foto de cada um, e o que uma área faz aparece na hora nas telas das outras (abra três abas com três contas), com um som de aviso. O que hoje se perde em mensagem e planilha fica no pedido, com histórico.
+- **Gestão: separar análise de espera.** O atraso aparece dividido entre Riscos e Comercial. O SLA de cada analista mede só o tempo com o pedido na mão dele: esperar documento não pune ninguém.
 
 ## Arquitetura, banco e segurança
 

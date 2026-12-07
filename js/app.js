@@ -672,7 +672,7 @@
       tela.erroFoto = '';
       desenhar();
       focar('escolher-foto');
-      anunciar('A foto voltou a ser a ilustração.');
+      anunciar('A foto voltou a ser a padrão.');
     },
     'corrigir': (el) => {
       tela.correcao = CORRECAO_VAZIA;

@@ -996,7 +996,7 @@ describe('Conversa com fotos e som', () => {
 
     const minha = page.locator('.mensagens li').first();
     assert.equal(await minha.getAttribute('class'), 'mensagem mensagem--minha');
-    assert.match(await fotoDe(minha.locator('img.foto')), /^data:image\/svg\+xml/, 'sem foto escolhida, vale a ilustração do perfil');
+    assert.equal(await fotoDe(minha.locator('img.foto')), 'assets/perfis/ris-01.jpg', 'sem foto escolhida, vale a foto padrão do perfil');
     assert.equal(await minha.locator('img.foto').getAttribute('alt'), '', 'o nome já está escrito ao lado');
 
     // Para o Comercial, a mesma mensagem é do outro lado da conversa.
@@ -1006,9 +1006,16 @@ describe('Conversa com fotos e som', () => {
     const dele = page.locator('.mensagens li').first();
     assert.equal(await dele.getAttribute('class'), 'mensagem');
 
-    // Cada perfil tem a sua ilustração.
-    const fotos = await page.evaluate(() => ['COM-01', 'COM-02', 'RIS-01', 'RIS-02', 'GES-01'].map((p) => Fotos.ilustracao(p)));
+    // Cada perfil com conta tem a sua foto padrão, e todas carregam; perfil sem conta fica com a ilustração.
+    const fotos = await page.evaluate(() => ['COM-01', 'COM-02', 'RIS-01', 'RIS-02', 'GES-01'].map((p) => Fotos.padrao(p)));
     assert.equal(new Set(fotos).size, 5);
+    const carregadas = await page.evaluate((srcs) => Promise.all(srcs.map((src) => {
+      const img = new Image();
+      img.src = src;
+      return img.decode().then(() => img.naturalWidth, () => 0);
+    })), fotos);
+    assert.deepEqual(carregadas, [256, 256, 256, 256, 256]);
+    assert.match(await page.evaluate(() => Fotos.padrao('COM-03')), /^data:image\/svg\+xml/);
     // A resposta do Comercial fica à direita para ele, e a de Riscos à esquerda.
     await page.locator('#conversa-texto').fill('Confiro e mando ainda hoje.');
     await page.getByRole('button', { name: 'Enviar mensagem' }).click();
@@ -1046,7 +1053,7 @@ describe('Conversa com fotos e som', () => {
     await outra.setFiles({ name: 'contrato.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(100, 65) });
     await riscos.locator('#erro-foto').waitFor();
     assert.equal(await texto(riscos.locator('#erro-foto')), 'Escolha uma imagem PNG, JPG ou WebP.');
-    await riscos.getByRole('button', { name: 'Voltar para a ilustração' }).click();
+    await riscos.getByRole('button', { name: 'Voltar para a foto padrão' }).click();
     assert.equal(await fotoDe(riscos.locator('#conta img')), ilustracao);
     await focoChegaEm(riscos, 'escolher-foto');
   });

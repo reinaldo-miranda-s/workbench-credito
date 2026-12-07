@@ -10,7 +10,7 @@ Cada fluxo abaixo diz quem faz, o que a tela pede, o que é gravado e onde o efe
 4. Errou o e-mail ou a senha, a mensagem é a mesma ("E-mail ou senha não conferem"), para não dizer qual dos dois falhou.
 5. Deu certo: a sessão (e-mail, área, perfil e hora de entrada) fica na aba. No cabeçalho de cada tela, à esquerda das notificações, um botão redondo com a foto do perfil abre o menu da conta: e-mail, perfil, área, "Trocar foto", a chave "Som de notificação" e o botão "Sair", que encerra a sessão e volta para a entrada. Esc ou um clique fora fecha o menu.
 
-**Foto do perfil.** Cada perfil começa com uma ilustração própria, desenhada no código (não é foto de ninguém). "Trocar foto" aceita PNG, JPG ou WebP de até 5 MB: a imagem é recortada no centro, reduzida para 128 × 128 e passa a aparecer no botão da conta e nas mensagens daquele perfil, em todas as abas. "Voltar para a ilustração" desfaz a troca.
+**Foto do perfil.** Cada perfil com conta começa com uma foto padrão (`assets/perfis`); um perfil sem conta, como o COM-03 da planilha, fica com uma ilustração desenhada no código. "Trocar foto" aceita PNG, JPG ou WebP de até 5 MB: a imagem é recortada no centro, reduzida para 128 × 128 e passa a aparecer no botão da conta e nas mensagens daquele perfil, em todas as abas. "Voltar para a foto padrão" desfaz a troca.
 
 **Som de notificação.** Quando outra aba registra algo novo (pedido, mudança de etapa ou mensagem), as outras abas abertas tocam um aviso curto, de dois toques. Quem fez não ouve. O navegador só deixa tocar som numa aba depois de um clique ou tecla nela, e o som pode ser desligado no menu da conta; a escolha fica guardada.
 

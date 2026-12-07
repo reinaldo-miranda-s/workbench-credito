@@ -1,7 +1,7 @@
 'use strict';
 
-// Fotos dos perfis. Cada perfil nasce com uma ilustração própria (desenhada aqui, sem foto
-// de ninguém), e a pessoa pode trocar pela sua pelo menu da conta. A foto escolhida é
+// Fotos dos perfis. Os perfis com conta têm uma foto padrão em assets/perfis; os outros, uma
+// ilustração desenhada aqui. A pessoa pode trocar pela sua pelo menu da conta. A foto escolhida é
 // reduzida para 128 x 128 e guardada no navegador, numa chave só dela: assim as outras abas
 // também a veem, e o espaço dos pedidos e anexos não é disputado por imagem grande.
 
@@ -20,6 +20,16 @@ var Fotos = (function () {
     'GES-01': ['#ece6f7', '#ffdbac', '#9e9e9e', '#4b3b8f', 'curto'],
   };
   const PADRAO = ['#ececf0', '#d9b38c', '#4a4a4a', '#636366', 'curto'];
+
+  // Foto padrão de cada perfil com conta de acesso.
+  const FOTO_PADRAO = {
+    'COM-01': 'assets/perfis/com-01.jpg',
+    'COM-02': 'assets/perfis/com-02.jpg',
+    'RIS-01': 'assets/perfis/ris-01.jpg',
+    'RIS-02': 'assets/perfis/ris-02.jpg',
+    'GES-01': 'assets/perfis/ges-01.jpg',
+  };
+  const padrao = (perfil) => FOTO_PADRAO[perfil] || ilustracao(perfil);
 
   function ilustracao(perfil) {
     const [fundo, pele, cabelo, roupa, corte] = DESENHO[perfil] || PADRAO;
@@ -51,13 +61,13 @@ var Fotos = (function () {
     }
   }
 
-  // A foto de cada perfil: a escolhida, se houver, senão a ilustração.
+  // A foto de cada perfil: a escolhida, se houver, senão a padrão.
   function todas(storage, perfis) {
     const proprias = escolhidas(storage);
     const fotos = {};
     for (const perfil of perfis) {
       const propria = proprias[perfil];
-      fotos[perfil] = typeof propria === 'string' && propria.startsWith('data:image/jpeg') ? propria : ilustracao(perfil);
+      fotos[perfil] = typeof propria === 'string' && propria.startsWith('data:image/jpeg') ? propria : padrao(perfil);
     }
     return fotos;
   }
@@ -95,5 +105,5 @@ var Fotos = (function () {
     }
   }
 
-  return { CHAVE, ilustracao, todas, temPropria, gravar, reduzir };
+  return { CHAVE, ilustracao, padrao, todas, temPropria, gravar, reduzir };
 })();

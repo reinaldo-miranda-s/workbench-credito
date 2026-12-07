@@ -98,9 +98,9 @@ Para não ficar só na promessa, deixei pronto o caminho para o banco. As migrat
 
 As contas e a senha `teste` aparecem no README porque são de demonstração e foram pedidas assim. Não são credenciais de nada real.
 
-## Fotos ilustradas e som de aviso
+## Fotos dos perfis e som de aviso
 
-Pedi que a conversa tivesse cara de conversa: balões, com a foto de quem escreveu ao lado. Para a foto padrão de cada perfil, não usei foto de pessoa: o case pede dados fictícios, e uma foto de banco de imagens seria o rosto de alguém real. Cada perfil ganhou uma ilustração simples, desenhada no próprio código, e quem quiser troca pela sua no menu da conta. A foto escolhida é reduzida para 128 × 128 antes de gravar, para não disputar o pouco espaço do navegador com os anexos.
+Pedi que a conversa tivesse cara de conversa: balões, com a foto de quem escreveu ao lado. Cada perfil com conta ganhou uma foto padrão, escolhida por mim só para a demonstração: são rostos de exemplo, sem relação com o banco nem com ninguém do case. Recortei cada uma num quadrado de 256 × 256 em volta do rosto, com 10 a 17 KB. O COM-03, que aparece na planilha mas não tem conta, fica com uma ilustração desenhada no código. Quem quiser troca pela sua no menu da conta; a foto escolhida é reduzida para 128 × 128 antes de gravar, para não disputar o pouco espaço do navegador com os anexos.
 
 O som de aviso também é gerado pelo navegador, sem arquivo de áudio. Ele toca só nas outras abas, quando alguém registra algo, e nunca na aba de quem fez. É curto e pode ser desligado. Ficou de fora filtrar o som pelo que interessa a cada perfil (por exemplo, só os pedidos do próprio gerente): hoje qualquer registro novo de outra aba avisa.
 

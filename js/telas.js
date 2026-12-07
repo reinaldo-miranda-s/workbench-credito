@@ -1121,7 +1121,7 @@ var Telas = (function () {
                 </div>
                 <div class="conta__foto">
                   <button type="button" class="botao botao--discreto" id="escolher-foto" data-acao="escolher-foto">Trocar foto</button>
-                  ${foto.fotoPropria ? '<button type="button" class="link" id="remover-foto" data-acao="remover-foto">Voltar para a ilustração</button>' : ''}
+                  ${foto.fotoPropria ? '<button type="button" class="link" id="remover-foto" data-acao="remover-foto">Voltar para a foto padrão</button>' : ''}
                   <input type="file" id="arquivo-foto" accept="image/png,image/jpeg,image/webp" hidden>
                 </div>
                 ${tela.erroFoto ? '<p class="erro" id="erro-foto" role="alert">' + esc(tela.erroFoto) + '</p>' : ''}
