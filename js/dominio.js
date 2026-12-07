@@ -53,6 +53,9 @@ var Dominio = (function () {
   // reabertos pelo Comercial com documentos novos; aprovado fecha o pedido.
   const DECISOES = ['APROVADO', 'APROVADO_COM_RESSALVAS', 'NEGADO'];
   const DECISOES_REABRIVEIS = ['APROVADO_COM_RESSALVAS', 'NEGADO'];
+  // O que o Comercial pode corrigir num pedido aberto. Empresa e tipo ficam de fora: mudar
+  // um deles é outro pedido, e para isso se cancela e abre de novo.
+  const CAMPOS_CORRIGIVEIS = ['valor', 'garantias', 'descricao', 'prioridade', 'prazo_desejado'];
   const VALOR_MAXIMO = 10e9; // acima disso é quase sempre zero a mais
 
   const ROTULOS = {
@@ -60,6 +63,10 @@ var Dominio = (function () {
     EM_ANALISE: 'Em análise',
     AGUARDANDO_DOCUMENTOS: 'Aguardando documentos',
     CONCLUIDA: 'Concluída',
+    // Cancelada não é etapa do case: é o que o pedido vira quando o Comercial o cancela.
+    CANCELADA: 'Cancelada',
+    CORRECAO: 'Correção',
+    CANCELAMENTO: 'Cancelamento',
     // Os códigos são os da planilha; os nomes dizem o que o Comercial está pedindo.
     NOVA_ANALISE: 'Crédito novo',
     REVISAO: 'Revisão de limite',
@@ -315,17 +322,36 @@ var Dominio = (function () {
     let desde = solicitacao.data_abertura;
     let ultimoEvento = null;
     for (const e of historico) {
-      if (!e.aplicado) continue;
+      // Correção e cancelamento são eventos do pedido, mas não são mudança de etapa.
+      if (!e.aplicado || e.acao) continue;
       if (e.etapa !== etapa) desde = soData(e.data_evento);
       etapa = e.etapa;
       ultimoEvento = e;
     }
 
-    // Aberta é qualquer etapa diferente de Concluída. Atraso é aberta com prazo
+    // A correção troca o que o pedido diz (valor, garantia, prazo...), na ordem em que foi
+    // registrada; o original continua na carga e o "de" e o "para" no histórico. O cancelamento
+    // tira o pedido da fila: ele deixa de estar aberto, mas não some.
+    const registradas = historico.filter((e) => e.aplicado && e.acao);
+    const corrigidos = {};
+    let correcoes = 0;
+    for (const e of registradas) {
+      if (e.acao !== 'CORRECAO') continue;
+      correcoes++;
+      for (const campo of CAMPOS_CORRIGIVEIS) if (e.correcao && e.correcao[campo]) corrigidos[campo] = e.correcao[campo].para;
+    }
+    solicitacao = Object.assign({}, solicitacao, corrigidos);
+    const cancelamento = registradas.find((e) => e.acao === 'CANCELAMENTO') || null;
+    if (cancelamento) {
+      etapa = 'CANCELADA';
+      desde = soData(cancelamento.data_evento);
+    }
+
+    // Aberta é qualquer etapa diferente de Concluída e Cancelada. Atraso é aberta com prazo
     // anterior à referência; prazo igual não é atraso e prioridade não entra.
-    const aberta = etapa !== 'CONCLUIDA';
+    const aberta = etapa !== 'CONCLUIDA' && !cancelamento;
     // O resultado vale enquanto o pedido está concluído; reaberto, o histórico guarda o parecer antigo.
-    const decisao = !aberta && ultimoEvento && DECISOES.includes(ultimoEvento.decisao) ? ultimoEvento.decisao : undefined;
+    const decisao = etapa === 'CONCLUIDA' && ultimoEvento && DECISOES.includes(ultimoEvento.decisao) ? ultimoEvento.decisao : undefined;
     const parecer = decisao ? ultimoEvento.motivo : undefined;
     const reabrivel = DECISOES_REABRIVEIS.includes(decisao);
     const atrasada = aberta && solicitacao.prazo_desejado < dataReferencia;
@@ -341,6 +367,9 @@ var Dominio = (function () {
 
     return Object.assign({}, solicitacao, {
       decisao, parecer, reabrivel,
+      correcoes,
+      cancelada: Boolean(cancelamento),
+      cancelamento: cancelamento ? { motivo: cancelamento.motivo, comercial_id: cancelamento.comercial_id, data: soData(cancelamento.data_evento) } : null,
       empresa,
       etapa,
       aberta,
@@ -372,7 +401,7 @@ var Dominio = (function () {
     const atrasoPorResponsavel = { RISCOS: 0, COMERCIAL: 0 };
 
     for (const s of lista) {
-      porEtapa[s.etapa]++;
+      if (s.etapa in porEtapa) porEtapa[s.etapa]++;
       if (s.atrasada) atrasoPorResponsavel[s.comQuem]++;
     }
 
@@ -411,7 +440,7 @@ var Dominio = (function () {
         comRiscos: dele.filter((s) => s.comQuem === 'RISCOS').length,
         esperandoComercial: dele.filter((s) => s.comQuem === 'COMERCIAL').length,
         emAtraso: dele.filter((s) => s.atrasada).length,
-        concluidas: dele.filter((s) => !s.aberta).length,
+        concluidas: dele.filter((s) => s.etapa === 'CONCLUIDA').length,
       };
     });
   }
@@ -508,6 +537,25 @@ var Dominio = (function () {
     return '';
   }
 
+  // Uma mensagem só por campo; a mesma regra vale para abrir e para corrigir o pedido.
+  function erroNoValor(texto, valor) {
+    if (!String(texto == null ? '' : texto).trim()) return 'Informe o valor da operação.';
+    if (valor === null) return 'Escreva o valor em números, como 1.500.000,00.';
+    if (valor > VALOR_MAXIMO) return 'Confira o valor: passa de R$ 10 bilhões.';
+    return '';
+  }
+
+  // O limite pega ano digitado errado (0202, 1900), que viraria milhares de dias de atraso.
+  function erroNoPrazo(prazo, dataReferencia) {
+    const faixa = faixaDoPrazo(dataReferencia);
+    if (!prazo) return 'Informe o prazo desejado.';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(prazo) && (prazo < faixa.min || prazo > faixa.max)) {
+      return 'Confira o ano: o prazo vai de ' + formatarData(faixa.min) + ' a ' + formatarData(faixa.max) + '.';
+    }
+    if (!dataValida(prazo)) return 'Essa data não existe.';
+    return '';
+  }
+
   function abrirSolicitacao(campos, contexto) {
     const { carga, registros, dataReferencia } = contexto;
     const empresa_id = normalizarId(campos.empresa_id);
@@ -524,9 +572,8 @@ var Dominio = (function () {
     if (!descricao) erros.descricao = 'Descreva o crédito solicitado.';
 
     const valor = lerValor(campos.valor);
-    if (!String(campos.valor == null ? '' : campos.valor).trim()) erros.valor = 'Informe o valor da operação.';
-    else if (valor === null) erros.valor = 'Escreva o valor em números, como 1.500.000,00.';
-    else if (valor > VALOR_MAXIMO) erros.valor = 'Confira o valor: passa de R$ 10 bilhões.';
+    const erroDoValor = erroNoValor(campos.valor, valor);
+    if (erroDoValor) erros.valor = erroDoValor;
 
     const garantias = [...new Set(Array.isArray(campos.garantias) ? campos.garantias : [])];
     const erroDaGarantia = erroNaGarantia(garantias);
@@ -536,12 +583,8 @@ var Dominio = (function () {
 
     // Prazo que já passou é aceito: o case diz que atraso vale também para pedido
     // novo. O pedido nasce em atraso e a tela avisa.
-    // O limite pega ano digitado errado (0202, 1900), que viraria milhares de dias de atraso.
-    const faixa = faixaDoPrazo(dataReferencia);
-    if (!prazo) erros.prazo_desejado = 'Informe o prazo desejado.';
-    else if (/^\d{4}-\d{2}-\d{2}$/.test(prazo) && (prazo < faixa.min || prazo > faixa.max)) {
-      erros.prazo_desejado = 'Confira o ano: o prazo vai de ' + formatarData(faixa.min) + ' a ' + formatarData(faixa.max) + '.';
-    } else if (!dataValida(prazo)) erros.prazo_desejado = 'Essa data não existe.';
+    const erroDoPrazo = erroNoPrazo(prazo, dataReferencia);
+    if (erroDoPrazo) erros.prazo_desejado = erroDoPrazo;
 
     if (!comercial_id) erros.comercial_id = 'Escolha o perfil comercial.';
 
@@ -625,6 +668,7 @@ var Dominio = (function () {
     const atual = situacaoDasSolicitacoes(carga, registros, dataReferencia)
       .find((s) => s.solicitacao_id === solicitacao_id);
     if (!atual) return { erros: { solicitacao_id: 'Solicitação não encontrada.' } };
+    if (atual.cancelada) return { erros: { solicitacao_id: 'Esta solicitação foi cancelada pelo Comercial.' } };
 
     const erros = {};
     const reabrindo = atual.etapa === 'CONCLUIDA' && atual.reabrivel;
@@ -668,6 +712,7 @@ var Dominio = (function () {
     const atual = situacaoDasSolicitacoes(carga, registros, dataReferencia)
       .find((s) => s.solicitacao_id === solicitacao_id);
     if (!atual) return { erros: { solicitacao_id: 'Solicitação não encontrada.' } };
+    if (atual.cancelada) return { erros: { solicitacao_id: 'Esta solicitação foi cancelada pelo Comercial: não há etapa para mudar.' } };
 
     const erros = {};
     if (!ETAPAS.includes(dados.etapa)) erros.etapa = 'Escolha a nova etapa.';
@@ -711,6 +756,95 @@ var Dominio = (function () {
     return { evento, mensagem };
   }
 
+  // Corrigir e cancelar são do Comercial que abriu o pedido, e só valem enquanto ele está
+  // aberto. Os dois viram evento: o histórico mostra quem fez, quando e por quê, e nada é apagado.
+  function pedidoDoComercial(dados, contexto) {
+    const { carga, registros, dataReferencia } = contexto;
+    const solicitacao_id = normalizarId(dados.solicitacao_id);
+    const comercial_id = normalizarId(dados.comercial_id);
+    const atual = situacaoDasSolicitacoes(carga, registros, dataReferencia)
+      .find((s) => s.solicitacao_id === solicitacao_id);
+    if (!atual) return { erros: { solicitacao_id: 'Solicitação não encontrada.' } };
+    if (atual.comercial_id !== comercial_id) return { erros: { solicitacao_id: 'Só quem abriu a solicitação pode corrigi-la ou cancelá-la.' } };
+    if (atual.cancelada) return { erros: { solicitacao_id: 'Esta solicitação já foi cancelada.' } };
+    if (!atual.aberta) return { erros: { solicitacao_id: 'Esta solicitação já foi concluída. Para nova análise, envie documentos pela conversa.' } };
+    return { atual, comercial_id };
+  }
+
+  function eventoDoComercial(acao, atual, comercial_id, motivo, contexto, extra) {
+    return Object.assign({
+      evento_id: proximoId('EVT', idsDeEventos(contexto.carga, contexto.registros)),
+      solicitacao_id: atual.solicitacao_id,
+      data_evento: contexto.dataReferencia,
+      etapa: atual.etapa, // continua onde estava: nem corrigir nem cancelar muda a etapa por si
+      acao,
+      motivo,
+      situacao_evento: 'VIGENTE',
+      riscos_id: atual.responsavel || '',
+      comercial_id,
+    }, extra);
+  }
+
+  const mesmasGarantias = (a, b) => JSON.stringify([...(a || [])].sort()) === JSON.stringify([...(b || [])].sort());
+
+  // Corrige o que está errado no pedido aberto. Valor e garantia vazios num pedido que nunca
+  // teve esses dados (os da planilha) ficam como estão. Só o que mudou entra no evento, com o
+  // "de" e o "para". Devolve { evento } ou { erros }.
+  function corrigirSolicitacao(dados, contexto) {
+    const base = pedidoDoComercial(dados, contexto);
+    if (base.erros) return base;
+    const { atual, comercial_id } = base;
+    const erros = {};
+    const correcao = {};
+
+    const textoDoValor = String(dados.valor == null ? '' : dados.valor).trim();
+    if (textoDoValor || typeof atual.valor === 'number') {
+      const valor = lerValor(dados.valor);
+      const erro = erroNoValor(dados.valor, valor);
+      if (erro) erros.valor = erro;
+      else if (valor !== atual.valor) correcao.valor = { de: atual.valor, para: valor };
+    }
+
+    const garantias = [...new Set(Array.isArray(dados.garantias) ? dados.garantias : [])];
+    if (garantias.length || (atual.garantias && atual.garantias.length)) {
+      const erro = erroNaGarantia(garantias);
+      if (erro) erros.garantias = erro;
+      else if (!mesmasGarantias(garantias, atual.garantias)) correcao.garantias = { de: atual.garantias, para: garantias };
+    }
+
+    const descricao = String(dados.descricao == null ? '' : dados.descricao).trim();
+    if (!descricao) erros.descricao = 'Descreva o crédito solicitado.';
+    else if (descricao !== atual.descricao) correcao.descricao = { de: atual.descricao, para: descricao };
+
+    if (!PRIORIDADES.includes(dados.prioridade)) erros.prioridade = 'Escolha a prioridade.';
+    else if (dados.prioridade !== atual.prioridade) correcao.prioridade = { de: atual.prioridade, para: dados.prioridade };
+
+    // O prazo só é conferido se mudou: um pedido antigo, com prazo fora da faixa, continua corrigível.
+    const prazo = String(dados.prazo_desejado == null ? '' : dados.prazo_desejado);
+    if (prazo !== atual.prazo_desejado) {
+      const erro = erroNoPrazo(prazo, contexto.dataReferencia);
+      if (erro) erros.prazo_desejado = erro;
+      else correcao.prazo_desejado = { de: atual.prazo_desejado, para: prazo };
+    }
+
+    const motivo = String(dados.motivo == null ? '' : dados.motivo).trim();
+    if (!motivo) erros.motivo = 'Diga o que está corrigindo e por quê. Riscos lê esse texto.';
+    if (!Object.keys(erros).length && !Object.keys(correcao).length) erros.correcao = 'Nada foi alterado. Mude ao menos um campo.';
+
+    if (Object.keys(erros).length) return { erros };
+    return { evento: eventoDoComercial('CORRECAO', atual, comercial_id, motivo, contexto, { correcao }) };
+  }
+
+  // Cancela o pedido aberto, com o motivo. Ele sai da fila e dos números de pedidos abertos,
+  // mas continua na lista e no histórico. Devolve { evento } ou { erros }.
+  function cancelarSolicitacao(dados, contexto) {
+    const base = pedidoDoComercial(dados, contexto);
+    if (base.erros) return base;
+    const motivo = String(dados.motivo == null ? '' : dados.motivo).trim();
+    if (!motivo) return { erros: { motivo: 'Diga por que está cancelando. Riscos e a Gestão leem esse texto.' } };
+    return { evento: eventoDoComercial('CANCELAMENTO', base.atual, base.comercial_id, motivo, contexto) };
+  }
+
   // O que o Comercial quer saber sem abrir pedido por pedido: Riscos pediu documentos,
   // concluiu a análise ou escreveu na conversa. Sai do histórico, não é gravado; só o que
   // já foi lido fica guardado. O que veio da carga é passado e nasce lido.
@@ -721,7 +855,7 @@ var Dominio = (function () {
       if (s.comercial_id !== comercial_id) continue;
       for (const e of s.historico) {
         // Só pendência e conclusão avisam; o que o próprio Comercial faz (devolver) é Em análise.
-        if (!e.aplicado || (e.etapa !== 'AGUARDANDO_DOCUMENTOS' && e.etapa !== 'CONCLUIDA')) continue;
+        if (e.acao || !e.aplicado || (e.etapa !== 'AGUARDANDO_DOCUMENTOS' && e.etapa !== 'CONCLUIDA')) continue;
         avisos.push({
           id: e.evento_id, data: soData(e.data_evento), solicitacao_id: s.solicitacao_id, autor: e.riscos_id,
           tipo: e.etapa === 'CONCLUIDA' ? 'CONCLUSAO' : 'PENDENCIA', decisao: e.decisao, texto: e.motivo,
@@ -748,6 +882,9 @@ var Dominio = (function () {
     MOTIVOS_FREQUENTES,
     GARANTIAS,
     DECISOES,
+    CAMPOS_CORRIGIVEIS,
+    corrigirSolicitacao,
+    cancelarSolicitacao,
     lerValor,
     formatarValor,
     TEXTO_DOCUMENTOS_NA_ABERTURA,

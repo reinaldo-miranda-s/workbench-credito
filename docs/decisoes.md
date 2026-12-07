@@ -60,6 +60,12 @@ Concluir sem dizer o resultado deixava o Comercial sem saber se foi aprovado. Ag
 
 A central de notificações é calculada do histórico, como a etapa: não grava aviso nenhum. Só o que já foi lido fica guardado, por perfil. O que veio da planilha nasce lido, para não encher a primeira tela. É o que o e-mail faria; o envio de verdade precisa de servidor.
 
+## Corrigir e cancelar sem apagar nada
+
+Faltava o resto do ciclo: um pedido aberto com o valor errado só podia ficar errado, e um aberto por engano ficava na fila de Riscos. Corrigir e cancelar entraram como eventos, do mesmo jeito que a mudança de etapa. O pedido gravado nunca é alterado: a correção guarda só os campos que mudaram, com o "de" e o "para", e a ficha mostra o pedido com as correções aplicadas, na ordem em que foram feitas. O cancelamento tira o pedido da fila e dos números de abertos, mas ele continua na lista e no histórico, com o motivo. Nenhum dos dois mexe na etapa nem no "há quantos dias".
+
+Só o Comercial que abriu o pedido faz, e só com ele aberto; o motivo é obrigatório nos dois. Empresa e tipo não se corrigem, porque trocar um deles é outro pedido: cancela e abre de novo. Pedido cancelado não volta nem recebe mensagem, e não conta como concluído na média de tempo nem na carga do analista. Não confundir com o evento "cancelado" da planilha, que é o próprio registro sem efeito. É hipótese minha (pergunta 5).
+
 ## Uso de IA
 
 Usei um assistente de programação com IA do começo ao fim. Ele escreveu a maior parte do código, dos testes e dos rascunhos destes documentos. O que dei a ele foi direção: código simples de explicar, WCAG como requisito das telas, pesquisa de referências antes de fechar o desenho, pelo menos três revisões do código e uma revisão adversarial das telas.

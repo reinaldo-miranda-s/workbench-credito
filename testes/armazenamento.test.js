@@ -57,6 +57,22 @@ describe('Armazenamento', () => {
     assert.equal(depois.aviso(), null);
   });
 
+  test('correção e cancelamento gravados voltam iguais depois de recarregar', () => {
+    const comAcoes = {
+      ...registros,
+      eventos: registros.eventos.concat([
+        { ...registros.eventos[0], evento_id: 'EVT-017', acao: 'CORRECAO', comercial_id: 'COM-02', motivo: 'Valor errado',
+          correcao: { valor: { de: 1, para: 2000000 }, garantias: { para: ['AVAL'] }, prazo_desejado: { de: '2026-12-05', para: '2026-12-20' } } },
+        { ...registros.eventos[0], evento_id: 'EVT-018', acao: 'CANCELAMENTO', comercial_id: 'COM-02', motivo: 'Engano' },
+      ]),
+    };
+    const storage = new StorageFalso();
+    Armazenamento.criar(storage).gravar(comAcoes);
+    const depois = Armazenamento.criar(storage);
+    assert.deepEqual(depois.ler(), comAcoes);
+    assert.equal(depois.aviso(), null);
+  });
+
   test('conteúdo ilegível não derruba a aplicação: começa vazio, avisa e guarda o original à parte', () => {
     const storage = new StorageFalso({ [Armazenamento.CHAVE]: '{"solicitacoes": [' });
     const a = Armazenamento.criar(storage);
@@ -82,6 +98,12 @@ describe('Armazenamento', () => {
     ['um pedido com valor em texto', { versao: 1, solicitacoes: [{ ...registros.solicitacoes[0], valor: '1.000' }], eventos: [] }],
     ['um pedido com garantias fora de lista', { versao: 1, solicitacoes: [{ ...registros.solicitacoes[0], garantias: 'AVAL' }], eventos: [] }],
     ['um evento com resultado que não é texto', { versao: 1, solicitacoes: [], eventos: [{ ...registros.eventos[0], decisao: 3 }] }],
+    ['um evento com ação desconhecida', { versao: 1, solicitacoes: [], eventos: [{ ...registros.eventos[0], acao: 'APAGAR' }] }],
+    ['uma correção sem o que mudou', { versao: 1, solicitacoes: [], eventos: [{ ...registros.eventos[0], acao: 'CORRECAO' }] }],
+    ['uma correção com valor em texto', { versao: 1, solicitacoes: [], eventos: [{ ...registros.eventos[0], acao: 'CORRECAO', correcao: { valor: { para: '1.000' } } }] }],
+    ['uma correção com prazo que não é data', { versao: 1, solicitacoes: [], eventos: [{ ...registros.eventos[0], acao: 'CORRECAO', correcao: { prazo_desejado: { para: 'zzz' } } }] }],
+    ['uma correção de campo que não se corrige', { versao: 1, solicitacoes: [], eventos: [{ ...registros.eventos[0], acao: 'CORRECAO', correcao: { empresa_id: { para: 'EMP-002' } } }] }],
+    ['um cancelamento com correção junto', { versao: 1, solicitacoes: [], eventos: [{ ...registros.eventos[0], acao: 'CANCELAMENTO', correcao: { valor: { para: 1 } } }] }],
     ['uma mensagem com anexos fora de lista', { versao: 1, solicitacoes: [], eventos: [], mensagens: [{ ...registros.mensagens[0], anexos: 'x' }] }],
   ];
 

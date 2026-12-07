@@ -19,6 +19,71 @@ const original = fs.readFileSync(path.join(RAIZ, DOMINIO), 'utf8');
 // de -> para: o trecho de dominio.js e como ele fica com a regra quebrada.
 const QUEBRAS = [
   {
+    regra: 'Cancelar exige o motivo',
+    de: "if (!motivo) return { erros: { motivo: 'Diga por que está cancelando",
+    para: "if (false) return { erros: { motivo: 'Diga por que está cancelando",
+  },
+  {
+    regra: 'Corrigir exige o motivo',
+    de: "if (!motivo) erros.motivo = 'Diga o que está corrigindo",
+    para: "if (false) erros.motivo = 'Diga o que está corrigindo",
+  },
+  {
+    regra: 'Corrigir sem mudar nada é recusado',
+    de: "&& !Object.keys(correcao).length) erros.correcao",
+    para: "&& false) erros.correcao",
+  },
+  {
+    regra: 'Só quem abriu o pedido corrige ou cancela',
+    de: "if (atual.comercial_id !== comercial_id) return",
+    para: "if (false) return",
+  },
+  {
+    regra: 'Pedido concluído não se cancela nem se corrige',
+    de: "if (!atual.aberta) return { erros: { solicitacao_id: 'Esta solicitação já foi concluída.",
+    para: "if (false) return { erros: { solicitacao_id: 'Esta solicitação já foi concluída.",
+  },
+  {
+    regra: 'Pedido cancelado não recebe mudança de etapa',
+    de: "if (atual.cancelada) return { erros: { solicitacao_id: 'Esta solicitação foi cancelada pelo Comercial: não há etapa",
+    para: "if (false) return { erros: { solicitacao_id: 'Esta solicitação foi cancelada pelo Comercial: não há etapa",
+  },
+  {
+    regra: 'Pedido cancelado não recebe mensagem',
+    de: "if (atual.cancelada) return { erros: { solicitacao_id: 'Esta solicitação foi cancelada pelo Comercial.' } };",
+    para: "if (false) return { erros: { solicitacao_id: 'Esta solicitação foi cancelada pelo Comercial.' } };",
+  },
+  {
+    regra: 'Pedido cancelado não conta como concluído para o analista',
+    de: "concluidas: dele.filter((s) => s.etapa === 'CONCLUIDA').length,",
+    para: "concluidas: dele.filter((s) => !s.aberta).length,",
+  },
+  {
+    regra: 'Cancelada não é uma das quatro etapas contadas nos indicadores',
+    de: "if (s.etapa in porEtapa) porEtapa[s.etapa]++;",
+    para: "porEtapa[s.etapa] = (porEtapa[s.etapa] || 0) + 1;",
+  },
+  {
+    regra: 'Correção e cancelamento não são mudança de etapa',
+    de: "if (!e.aplicado || e.acao) continue;",
+    para: "if (!e.aplicado) continue;",
+  },
+  {
+    regra: 'Correção do Comercial não vira aviso para ele mesmo',
+    de: "if (e.acao || !e.aplicado || (e.etapa",
+    para: "if (!e.aplicado || (e.etapa",
+  },
+  {
+    regra: 'Prazo só é conferido se foi o que mudou na correção',
+    de: "if (prazo !== atual.prazo_desejado) {",
+    para: "if (true) {",
+  },
+  {
+    regra: 'Corrigir valor sem tê-lo no pedido da planilha não é obrigatório',
+    de: "if (textoDoValor || typeof atual.valor === 'number') {",
+    para: "if (true) {",
+  },
+  {
     regra: 'Concluir exige o resultado da análise',
     de: "if (!DECISOES.includes(dados.decisao)) erros.decisao",
     para: "if (false) erros.decisao",
@@ -40,18 +105,18 @@ const QUEBRAS = [
   },
   {
     regra: 'Pedido novo sem valor da operação não abre',
-    de: "if (!String(campos.valor == null ? '' : campos.valor).trim()) erros.valor",
-    para: "if (false) erros.valor",
+    de: "if (!String(texto == null ? '' : texto).trim()) return 'Informe o valor da operação.';",
+    para: "if (false) return 'Informe o valor da operação.';",
   },
   {
     regra: 'Valor ilegível não abre o pedido',
-    de: "else if (valor === null) erros.valor",
-    para: "else if (false) erros.valor",
+    de: "if (valor === null) return 'Escreva o valor em números",
+    para: "if (false) return 'Escreva o valor em números",
   },
   {
     regra: 'Valor acima de R$ 10 bilhões pede conferência',
-    de: "else if (valor > VALOR_MAXIMO)",
-    para: "else if (false)",
+    de: "if (valor > VALOR_MAXIMO) return",
+    para: "if (false) return",
   },
   {
     regra: '"Sem garantia" não combina com outra garantia',
@@ -70,7 +135,7 @@ const QUEBRAS = [
   },
   {
     regra: 'Aberto é qualquer etapa diferente de Concluída',
-    de: "const aberta = etapa !== 'CONCLUIDA';",
+    de: "const aberta = etapa !== 'CONCLUIDA' && !cancelamento;",
     para: 'const aberta = true;',
   },
   {

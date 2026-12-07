@@ -22,6 +22,12 @@ var Telas = (function () {
     EM_ANALISE: 'analise',
     AGUARDANDO_DOCUMENTOS: 'documentos',
     CONCLUIDA: 'concluida',
+    CANCELADA: 'cancelada',
+  };
+
+  const ROTULO_DO_CAMPO = {
+    valor: 'Valor da operação', garantias: 'Garantia proposta', descricao: 'Descrição',
+    prioridade: 'Prioridade', prazo_desejado: 'Prazo desejado',
   };
 
   const AVISO_DE_ARMAZENAMENTO = {
@@ -58,6 +64,17 @@ var Telas = (function () {
     { nome: 'prioridade', id: 'prioridade-' + D.PRIORIDADES[0] },
     { nome: 'prazo_desejado', id: 'pedido-prazo' },
     { nome: 'anexos', id: 'pedido-anexos' },
+  ];
+
+  // Campos da janela de correção. O "correcao" é o erro de quem enviou sem mudar nada.
+  const CAMPOS_DA_CORRECAO = [
+    { nome: 'correcao', id: 'corrigir-valor' },
+    { nome: 'valor', id: 'corrigir-valor' },
+    { nome: 'garantias', id: 'corrigir-garantias-' + D.GARANTIAS[0] },
+    { nome: 'descricao', id: 'corrigir-descricao' },
+    { nome: 'prioridade', id: 'corrigir-prioridade-' + D.PRIORIDADES[0] },
+    { nome: 'prazo_desejado', id: 'corrigir-prazo' },
+    { nome: 'motivo', id: 'corrigir-motivo' },
   ];
 
   // ---------- Peças pequenas ----------
@@ -119,6 +136,7 @@ var Telas = (function () {
 
   // Previsão de resposta de um pedido que já está na fila. A conta está em dominio.js.
   function previsao(s, foto) {
+    if (s.cancelada) return 'Pedido cancelado';
     if (!s.aberta) return 'Respondido em ' + data(s.desde);
     if (s.comQuem === 'COMERCIAL') return 'Depende do envio dos documentos';
     const p = foto.previsoes[s.solicitacao_id];
@@ -152,34 +170,37 @@ var Telas = (function () {
   // Grupo de botões de rádio (tipo, prioridade, nova etapa). O navegador cuida das setas e do foco.
   // dicaQueMuda: a linha de dica existe mesmo vazia, porque app.js troca o texto dela
   // quando a escolha muda, sem redesenhar o formulário.
-  function grupoDeOpcoes(grupo, legenda, valores, marcado, erro, dica, dicaQueMuda) {
+  // O prefixo dá ids próprios ao mesmo grupo quando ele aparece numa janela por cima do formulário da tela.
+  function grupoDeOpcoes(grupo, legenda, valores, marcado, erro, dica, dicaQueMuda, prefixo = '') {
     const temDica = dica || dicaQueMuda;
+    const id = prefixo + grupo;
     return `
-      <fieldset class="campo${erro ? ' campo--erro' : ''}"${descritoPor(temDica && 'dica-' + grupo, erro && 'erro-' + grupo)}>
+      <fieldset class="campo${erro ? ' campo--erro' : ''}"${descritoPor(temDica && 'dica-' + id, erro && 'erro-' + id)}>
         <legend>${legenda}</legend>
-        ${temDica && !dicaQueMuda ? '<p class="dica" id="dica-' + grupo + '">' + dica + '</p>' : ''}
-        ${erroDoCampo(erro, grupo)}
+        ${temDica && !dicaQueMuda ? '<p class="dica" id="dica-' + id + '">' + dica + '</p>' : ''}
+        ${erroDoCampo(erro, id)}
         <div class="opcoes">
           ${valores.map((valor) => `
-            <label class="opcao" for="${grupo}-${valor}">
-              <input type="radio" name="${grupo}" id="${grupo}-${valor}" value="${valor}" required${invalido(erro)}${marcado === valor ? ' checked' : ''}>
+            <label class="opcao" for="${id}-${valor}">
+              <input type="radio" name="${grupo}" id="${id}-${valor}" value="${valor}" required${invalido(erro)}${marcado === valor ? ' checked' : ''}>
               ${esc(D.rotulo(valor))}
             </label>`).join('')}
         </div>
-        ${dicaQueMuda ? '<p class="dica dica--depois" id="dica-' + grupo + '">' + (dica || '') + '</p>' : ''}
+        ${dicaQueMuda ? '<p class="dica dica--depois" id="dica-' + id + '">' + (dica || '') + '</p>' : ''}
       </fieldset>`;
   }
 
   // Grupo de caixas de marcar (garantias): mais de uma pode valer ao mesmo tempo.
-  function grupoDeCaixas(grupo, legenda, valores, marcados, erro) {
+  function grupoDeCaixas(grupo, legenda, valores, marcados, erro, prefixo = '') {
+    const id = prefixo + grupo;
     return `
-      <fieldset class="campo${erro ? ' campo--erro' : ''}"${descritoPor(erro && 'erro-' + grupo)}>
+      <fieldset class="campo${erro ? ' campo--erro' : ''}"${descritoPor(erro && 'erro-' + id)}>
         <legend>${legenda}</legend>
-        ${erroDoCampo(erro, grupo)}
+        ${erroDoCampo(erro, id)}
         <div class="caixas">
           ${valores.map((valor) => `
-            <label class="caixa" for="${grupo}-${valor}">
-              <input type="checkbox" name="${grupo}" id="${grupo}-${valor}" value="${valor}"${invalido(erro)}${marcados.includes(valor) ? ' checked' : ''}>
+            <label class="caixa" for="${id}-${valor}">
+              <input type="checkbox" name="${grupo}" id="${id}-${valor}" value="${valor}"${invalido(erro)}${marcados.includes(valor) ? ' checked' : ''}>
               ${esc(D.rotulo(valor))}
             </label>`).join('')}
         </div>
@@ -480,6 +501,9 @@ var Telas = (function () {
       andamento = 'Na fila de ' + esc(s.responsavel) + ' ' + tempoNaEtapa(s) + '. A análise ainda não começou.';
     } else if (s.etapa === 'EM_ANALISE') {
       andamento = 'Em análise com ' + esc(s.responsavel) + ' ' + tempoNaEtapa(s) + '. Nada pendente com você.';
+    } else if (s.cancelada) {
+      andamento = '<strong>Cancelado</strong> por ' + esc(s.cancelamento.comercial_id) + ' em ' + data(s.cancelamento.data) + '.';
+      oQueFazer = esc(s.cancelamento.motivo);
     } else {
       andamento = 'Análise concluída em ' + data(s.desde) + '.' + (s.decisao ? ' Resultado: ' + resultado(s.decisao) + '.' : '');
       if (s.decisao) oQueFazer = esc(s.responsavel) + ': ' + esc(s.parecer);
@@ -499,10 +523,13 @@ var Telas = (function () {
         <p>${andamento}</p>
         ${s.pendencia ? listaDeAnexos(s.pendencia.anexos, 'cartao-') : ''}
         ${oQueFazer ? '<p class="apagado">' + oQueFazer + '</p>' : ''}
-        <p class="cartao__base">${esc(D.rotulo(s.tipo))}${valorNaLinha(s)} · prioridade ${esc(D.rotulo(s.prioridade).toLowerCase())} · prazo ${prazo(s)}${resposta}${mensagens}</p>
+        <p class="cartao__base">${esc(D.rotulo(s.tipo))}${valorNaLinha(s)} · prioridade ${esc(D.rotulo(s.prioridade).toLowerCase())} · prazo ${prazo(s)}${resposta}${mensagens}${s.correcoes ? ' · corrigido ' + plural(s.correcoes, 'vez', 'vezes') : ''}</p>
         <div class="acoes">
           ${s.pendencia ? `<button type="button" class="botao botao--principal" id="responder-${esc(s.solicitacao_id)}" data-acao="responder" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">Enviar documentos<span class="so-leitor"> de ${esc(s.solicitacao_id)}</span></button>` : ''}
           ${s.reabrivel ? `<button type="button" class="botao" id="responder-${esc(s.solicitacao_id)}" data-acao="responder" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">Reabrir com documentos<span class="so-leitor"> de ${esc(s.solicitacao_id)}</span></button>` : ''}
+          ${s.aberta && !foto.simulando ? `
+            <button type="button" class="botao" id="corrigir-${esc(s.solicitacao_id)}" data-acao="corrigir" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">Corrigir<span class="so-leitor"> ${esc(s.solicitacao_id)}</span></button>
+            <button type="button" class="botao" id="cancelar-${esc(s.solicitacao_id)}" data-acao="cancelar-pedido" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">Cancelar pedido<span class="so-leitor"> ${esc(s.solicitacao_id)}</span></button>` : ''}
           <button type="button" class="link" id="ver-${esc(s.solicitacao_id)}" data-acao="ver" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">Ver histórico e conversa<span class="so-leitor"> de ${esc(s.solicitacao_id)}</span></button>
         </div>
       </li>`;
@@ -675,6 +702,12 @@ var Telas = (function () {
         ${selo(s.etapa)}
       </div>
 
+      ${s.cancelada ? `
+        <div class="cancelamento">
+          <p><strong>Pedido cancelado</strong> por ${esc(s.cancelamento.comercial_id)} (Comercial) em ${data(s.cancelamento.data)}.</p>
+          <p>${esc(s.cancelamento.motivo)}</p>
+        </div>` : ''}
+
       ${s.pendencia ? `
         <div class="pendencia">
           <p><strong>Falta:</strong> ${esc(s.pendencia.motivo)}</p>
@@ -694,6 +727,7 @@ var Telas = (function () {
         <div class="ficha__larga"><dt>Descrição do crédito</dt><dd>${esc(s.descricao)}</dd></div>
         <div><dt>Com quem está</dt><dd>${esc(comQuemEsta(s))}</dd></div>
         <div><dt>Na etapa</dt><dd>${tempoNaEtapa(s)}</dd></div>
+        ${s.correcoes ? '<div><dt>Correções</dt><dd>' + plural(s.correcoes, 'vez', 'vezes') + ', no histórico abaixo</dd></div>' : ''}
         ${s.decisao ? `<div><dt>Resultado da análise</dt><dd>${resultado(s.decisao)}</dd></div>
         <div class="ficha__larga"><dt>Parecer de ${esc(s.responsavel)}</dt><dd>${esc(s.parecer)}</dd></div>` : ''}
         <div class="ficha__larga"><dt>Outros pedidos da empresa</dt><dd>${outros.length
@@ -703,6 +737,7 @@ var Telas = (function () {
   }
 
   function formularioDeMudanca(s, foto, tela) {
+    if (s.cancelada) return '<p class="apagado">Pedido cancelado pelo Comercial: não há etapa para mudar.</p>';
     if (foto.simulando) return bloqueioPorSimulacao(foto);
 
     // O que foi digitado, e o erro do último envio, só valem para o pedido em que aconteceram.
@@ -812,7 +847,9 @@ var Telas = (function () {
       </li>`).join('');
 
     let escrever = '';
-    if (foto.simulando) {
+    if (s.cancelada) {
+      escrever = '<p class="apagado">Pedido cancelado: a conversa está encerrada.</p>';
+    } else if (foto.simulando) {
       escrever = '<p class="apagado">Simulação de data: só leitura.</p>';
     } else if (!quem) {
       escrever = '<p class="apagado">A Gestão acompanha a conversa; quem escreve são o Comercial e Riscos.</p>';
@@ -847,9 +884,31 @@ var Telas = (function () {
   // Mais recente em cima, com a abertura do pedido embaixo. "Etapa atual" marca o evento que
   // define a etapa: o último que vale. Evento que não vale continua na lista com o porquê
   // escrito; o cancelado aparece riscado, o futuro não, porque ainda vai valer.
+  function seloDaAcao(e) {
+    return '<span class="selo selo--' + (e.acao === 'CANCELAMENTO' ? 'cancelada' : 'outra') + '">' + esc(D.rotulo(e.acao)) + '</span>';
+  }
+
+  // O valor de um campo corrigido, como a ficha o mostra.
+  function valorCorrigido(campo, valor) {
+    if (campo === 'valor') return esc(D.formatarValor(valor));
+    if (campo === 'garantias') return Array.isArray(valor) && valor.length ? esc(valor.map((g) => D.rotulo(g)).join(', ')) : 'Não informada';
+    if (campo === 'prazo_desejado') return data(valor);
+    if (campo === 'prioridade') return esc(D.rotulo(valor));
+    return esc(valor);
+  }
+
+  function mudancasDaCorrecao(e) {
+    const campos = D.CAMPOS_CORRIGIVEIS.filter((campo) => e.correcao && e.correcao[campo]);
+    return '<ul class="correcoes" role="list">' + campos.map((campo) =>
+      '<li><strong>' + ROTULO_DO_CAMPO[campo] + ':</strong> ' + valorCorrigido(campo, e.correcao[campo].de) +
+      ' <span aria-hidden="true">→</span><span class="so-leitor"> passou para </span> ' + valorCorrigido(campo, e.correcao[campo].para) + '</li>').join('') + '</ul>';
+  }
+
   function historico(s) {
-    const validos = s.historico.filter((e) => e.aplicado);
-    const defineAEtapa = validos[validos.length - 1] || null;
+    // Correção e cancelamento não definem a etapa; o cancelamento, quando há, é o que define o estado do pedido.
+    const validos = s.historico.filter((e) => e.aplicado && !e.acao);
+    const cancelamento = s.historico.find((e) => e.aplicado && e.acao === 'CANCELAMENTO');
+    const defineAEtapa = cancelamento || validos[validos.length - 1] || null;
     const etapaAtual = '<span class="ressalva ressalva--atual">etapa atual</span>';
 
     const linhas = s.historico.slice().reverse().map((e) => {
@@ -858,10 +917,11 @@ var Telas = (function () {
         <li${riscado ? ' class="nao-vale"' : ''}>
           <span class="historico__quando">${data(e.data_evento)}</span>
           <span class="historico__oque">
-            ${selo(e.etapa)}
+            ${e.acao ? seloDaAcao(e) : selo(e.etapa)}
             ${e.decisao && e.aplicado ? resultado(e.decisao) : ''}
             ${e === defineAEtapa ? etapaAtual : ''}
             ${e.motivo ? '<span class="historico__motivo">' + esc(e.motivo) + '</span>' : ''}
+            ${e.acao === 'CORRECAO' ? mudancasDaCorrecao(e) : ''}
             ${e.aplicado ? '' : '<span class="ressalva">' + PORQUE_NAO_VALE[e.porque] + '</span>'}
           </span>
           <span class="historico__quem">${e.comercial_id ? esc(e.comercial_id) + ' (Comercial)' : esc(e.riscos_id)} · ${esc(e.evento_id)}</span>
@@ -1118,6 +1178,111 @@ var Telas = (function () {
       </div>`;
   }
 
+  // O que a janela de correção mostra antes de a pessoa mexer: o pedido como está agora.
+  function valoresDoPedido(s) {
+    return {
+      id: s.solicitacao_id,
+      valor: typeof s.valor === 'number' ? s.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '',
+      garantias: Array.isArray(s.garantias) ? s.garantias : [],
+      descricao: s.descricao,
+      prioridade: s.prioridade,
+      prazo_desejado: s.prazo_desejado,
+      motivo: '',
+      erros: {},
+    };
+  }
+
+  // Janela de quem está corrigindo ou cancelando: se o pedido deixou de estar aberto (outra aba,
+  // por exemplo), só diz isso e deixa fechar.
+  function janelaDoAjuste(s, titulo, corpo) {
+    return `
+      <div class="dialogo__dentro">
+        <h2 id="titulo-dialogo" tabindex="-1">${titulo} ${esc(s.solicitacao_id)}</h2>
+        ${corpo}
+      </div>`;
+  }
+  const fecharJanela = (rotulo) => '<button type="button" class="botao botao--discreto" id="fechar-dialogo" data-acao="fechar-dialogo">' + rotulo + '</button>';
+
+  function dialogoDeCorrecao(foto, tela) {
+    const s = foto.lista.find((x) => x.solicitacao_id === tela.dialogo.id);
+    if (!s) return dialogoDeConsulta(foto, tela);
+    if (foto.simulando) return janelaDoAjuste(s, 'Corrigir', bloqueioPorSimulacao(foto) + '<div class="acoes">' + fecharJanela('Fechar') + '</div>');
+    if (!s.aberta) return janelaDoAjuste(s, 'Corrigir', '<p>Este pedido não está mais aberto, então não há o que corrigir.</p><div class="acoes">' + fecharJanela('Fechar') + '</div>');
+
+    const c = tela.correcao.id === s.solicitacao_id ? tela.correcao : valoresDoPedido(s);
+    const erros = c.erros;
+    const classe = (campo) => 'campo' + (erros[campo] ? ' campo--erro' : '');
+    return janelaDoAjuste(s, 'Corrigir', `
+      <p>${esc(nomeDaEmpresa(s))}, hoje em <strong>${esc(D.rotulo(s.etapa))}</strong>. A correção vira um evento no histórico, com o valor de antes e o de depois, e Riscos vê o que mudou. Empresa e tipo não se corrigem: para trocar um deles, cancele e abra outra solicitação.</p>
+      <form id="form-correcao" data-id="${esc(s.solicitacao_id)}" novalidate>
+        ${resumoDeErros(erros, CAMPOS_DA_CORRECAO)}
+        ${erroDoCampo(erros.solicitacao_id, 'correcao-pedido')}
+
+        <div class="${classe('valor')}">
+          <label for="corrigir-valor">Valor da operação</label>
+          ${erroDoCampo(erros.valor, 'corrigir-valor')}
+          <div class="moeda">
+            <span class="moeda__simbolo" aria-hidden="true">R$</span>
+            <input type="text" inputmode="decimal" autocomplete="off" id="corrigir-valor" name="valor" value="${esc(c.valor)}"${invalido(erros.valor)}${descritoPor(erros.valor && 'erro-corrigir-valor')}>
+          </div>
+        </div>
+
+        ${grupoDeCaixas('garantias', 'Garantia proposta', D.GARANTIAS, c.garantias, erros.garantias, 'corrigir-')}
+
+        <div class="${classe('descricao')}">
+          <label for="corrigir-descricao">Descrição do crédito</label>
+          ${erroDoCampo(erros.descricao, 'corrigir-descricao')}
+          <textarea id="corrigir-descricao" name="descricao" rows="3" maxlength="500" required${invalido(erros.descricao)}${descritoPor(erros.descricao && 'erro-corrigir-descricao')}>${esc(c.descricao)}</textarea>
+        </div>
+
+        <div class="lado-a-lado">
+          ${grupoDeOpcoes('prioridade', 'Prioridade', D.PRIORIDADES, c.prioridade, erros.prioridade, '', false, 'corrigir-')}
+          <div class="${classe('prazo_desejado')}">
+            <label for="corrigir-prazo">Prazo desejado</label>
+            ${erroDoCampo(erros.prazo_desejado, 'corrigir-prazo')}
+            <input type="date" id="corrigir-prazo" name="prazo_desejado" value="${esc(c.prazo_desejado)}" required${invalido(erros.prazo_desejado)}${descritoPor(erros.prazo_desejado && 'erro-corrigir-prazo')}>
+          </div>
+        </div>
+
+        <div class="${classe('motivo')}">
+          <label for="corrigir-motivo">Motivo da correção <span class="marca-campo">(obrigatório)</span></label>
+          <p class="dica" id="dica-corrigir-motivo">O que estava errado e por quê. Fica no histórico do pedido.</p>
+          ${erroDoCampo(erros.motivo, 'corrigir-motivo')}
+          <textarea id="corrigir-motivo" name="motivo" rows="2" maxlength="300" required${invalido(erros.motivo)}${descritoPor('dica-corrigir-motivo', erros.motivo && 'erro-corrigir-motivo')}>${esc(c.motivo)}</textarea>
+        </div>
+
+        <div class="envio">
+          <button type="submit" class="botao botao--principal" id="registrar-correcao">Registrar correção</button>
+          ${fecharJanela('Fechar sem corrigir')}
+        </div>
+      </form>`);
+  }
+
+  function dialogoDeCancelamento(foto, tela) {
+    const s = foto.lista.find((x) => x.solicitacao_id === tela.dialogo.id);
+    if (!s) return dialogoDeConsulta(foto, tela);
+    if (foto.simulando) return janelaDoAjuste(s, 'Cancelar', bloqueioPorSimulacao(foto) + '<div class="acoes">' + fecharJanela('Fechar') + '</div>');
+    if (!s.aberta) return janelaDoAjuste(s, 'Cancelar', '<p>Este pedido não está mais aberto, então não há o que cancelar.</p><div class="acoes">' + fecharJanela('Fechar') + '</div>');
+
+    const c = tela.cancelamento.id === s.solicitacao_id ? tela.cancelamento : { motivo: '', erros: {} };
+    const erros = c.erros;
+    return janelaDoAjuste(s, 'Cancelar', `
+      <p>${esc(nomeDaEmpresa(s))}, hoje em <strong>${esc(D.rotulo(s.etapa))}</strong>. Cancelar tira o pedido da fila de Riscos e dos números de pedidos abertos. Ele continua na lista e no histórico, com o seu motivo, e não volta: para pedir de novo, abra outra solicitação.</p>
+      <form id="form-cancelamento" data-id="${esc(s.solicitacao_id)}" novalidate>
+        ${erroDoCampo(erros.solicitacao_id, 'cancelamento-pedido')}
+        <div class="campo${erros.motivo ? ' campo--erro' : ''}">
+          <label for="cancelar-motivo">Motivo do cancelamento <span class="marca-campo">(obrigatório)</span></label>
+          <p class="dica" id="dica-cancelar-motivo">Riscos e a Gestão leem este texto.</p>
+          ${erroDoCampo(erros.motivo, 'cancelar-motivo')}
+          <textarea id="cancelar-motivo" name="motivo" rows="3" maxlength="300" required${invalido(erros.motivo)}${descritoPor('dica-cancelar-motivo', erros.motivo && 'erro-cancelar-motivo')}>${esc(c.motivo)}</textarea>
+        </div>
+        <div class="envio">
+          <button type="submit" class="botao botao--principal" id="registrar-cancelamento">Cancelar ${esc(s.solicitacao_id)}</button>
+          ${fecharJanela('Manter o pedido')}
+        </div>
+      </form>`);
+  }
+
   function dialogoDeConsulta(foto, tela) {
     const s = foto.lista.find((x) => x.solicitacao_id === tela.dialogo.id);
     if (!s) {
@@ -1157,6 +1322,6 @@ var Telas = (function () {
     relogio,
     faixaDeSimulacao,
     avisoDeArmazenamento,
-    dialogos: { data: dialogoDeData, dados: dialogoDeDados, consulta: dialogoDeConsulta, notificacoes: dialogoDeNotificacoes, mover: dialogoDeMover, pedido: dialogoDoPedido },
+    dialogos: { data: dialogoDeData, dados: dialogoDeDados, consulta: dialogoDeConsulta, notificacoes: dialogoDeNotificacoes, mover: dialogoDeMover, pedido: dialogoDoPedido, corrigir: dialogoDeCorrecao, cancelar: dialogoDeCancelamento },
   };
 })();

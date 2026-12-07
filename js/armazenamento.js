@@ -34,12 +34,36 @@ var Armazenamento = (function () {
     return (s.valor === undefined || Number.isFinite(s.valor)) && (s.garantias === undefined || Array.isArray(s.garantias));
   }
 
+  // Correção e cancelamento vieram depois: evento gravado sem eles continua valendo. Na correção,
+  // cada "para" precisa ter a forma do campo, senão a tela mostraria "NaN" ou quebraria numa data.
+  const CORRIGIDO_VALE = {
+    valor: (v) => Number.isFinite(v),
+    garantias: (v) => Array.isArray(v) && v.every((g) => typeof g === 'string'),
+    descricao: (v) => typeof v === 'string',
+    prioridade: (v) => typeof v === 'string',
+    prazo_desejado: (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v),
+  };
+
+  function correcaoValida(correcao) {
+    if (!correcao || typeof correcao !== 'object' || Array.isArray(correcao)) return false;
+    const campos = Object.keys(correcao);
+    return campos.length > 0 && campos.every((c) => CORRIGIDO_VALE[c] && correcao[c] !== null &&
+      typeof correcao[c] === 'object' && CORRIGIDO_VALE[c](correcao[c].para));
+  }
+
+  function extrasDoEvento(e) {
+    if (e.decisao !== undefined && typeof e.decisao !== 'string') return false;
+    if (e.acao === undefined) return e.correcao === undefined;
+    if (e.acao === 'CANCELAMENTO') return e.correcao === undefined;
+    return e.acao === 'CORRECAO' && correcaoValida(e.correcao);
+  }
+
   // O que está gravado só entra na conta se tiver a forma que a aplicação grava.
   // Mensagens vieram depois: gravação sem elas continua valendo.
   function formaConhecida(guardado) {
     return Boolean(guardado) && guardado.versao === VERSAO &&
       Array.isArray(guardado.solicitacoes) && guardado.solicitacoes.every((s) => completo(s, CAMPOS_DA_SOLICITACAO) && extrasDoPedido(s)) &&
-      Array.isArray(guardado.eventos) && guardado.eventos.every((e) => completo(e, CAMPOS_DO_EVENTO) && (e.decisao === undefined || typeof e.decisao === 'string')) &&
+      Array.isArray(guardado.eventos) && guardado.eventos.every((e) => completo(e, CAMPOS_DO_EVENTO) && extrasDoEvento(e)) &&
       (guardado.mensagens === undefined || (Array.isArray(guardado.mensagens) &&
         guardado.mensagens.every((m) => completo(m, CAMPOS_DA_MENSAGEM) && Array.isArray(m.anexos))));
   }

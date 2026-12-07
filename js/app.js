@@ -31,6 +31,9 @@
   const RASCUNHO_VAZIO = { empresa_id: '', tipo: '', valor: '', garantias: [], descricao: '', prioridade: 'NORMAL', prazo_desejado: '' };
   const MUDANCA_VAZIA = { id: null, etapa: '', decisao: '', motivo: '', erros: {} };
   const CONVERSA_VAZIA = { id: null, texto: '', erros: {} };
+  // Janelas de corrigir e de cancelar: "id" diz de qual pedido é o que foi digitado.
+  const CORRECAO_VAZIA = { id: null };
+  const CANCELAMENTO_VAZIO = { id: null };
   const preferencias = armazenamento.preferencias.ler();
   function rascunhoGuardado(guardado) {
     const r = Object.assign({}, RASCUNHO_VAZIO, guardado);
@@ -57,6 +60,8 @@
     mudanca: MUDANCA_VAZIA,  // formulário de etapa; "id" diz a qual pedido ele pertence
     feito: null,             // confirmação da última mudança de etapa: { id, texto }
     conversa: CONVERSA_VAZIA, // o que foi digitado na conversa e o erro do último envio
+    correcao: CORRECAO_VAZIA, // o que foi digitado na janela de correção
+    cancelamento: CANCELAMENTO_VAZIO, // o que foi digitado na janela de cancelamento
     conversaFeita: null,     // confirmação da última mensagem: { id, texto }
     filtroGestao: 'TODAS',
     dialogo: null,           // janela aberta: { tipo, id, erro, dia, confirmar, feito, voltarPara }
@@ -263,6 +268,64 @@
   function lerMudanca(form) {
     const campos = lerFormulario(form, { etapa: '', decisao: '', motivo: '' });
     return { id: form.dataset.id, etapa: campos.etapa, decisao: campos.decisao, motivo: campos.motivo, erros: {} };
+  }
+
+  function lerCorrecao(form) {
+    const campos = lerFormulario(form, { valor: '', garantias: [], descricao: '', prioridade: '', prazo_desejado: '', motivo: '' });
+    return Object.assign(campos, { id: form.dataset.id, erros: {} });
+  }
+
+  // Corrigir e cancelar são do Comercial do perfil escolhido. A regra confere se é o dono do pedido.
+  // Fechada a janela, o foco vai para o botão que existe depois da mudança.
+  function concluirAjuste(id, texto, focoDepois) {
+    tela.dialogo = null;
+    elDialogo.close();
+    elDialogo.innerHTML = '';
+    desenhar();
+    anunciar(texto);
+    focar(focoDepois);
+  }
+
+  function registrarCorrecao(form) {
+    const correcao = lerCorrecao(form);
+    const registros = armazenamento.ler();
+    const resultado = D.corrigirSolicitacao(
+      Object.assign({ solicitacao_id: correcao.id, comercial_id: tela.perfilComercial }, correcao),
+      { carga, registros, dataReferencia: DATA_DA_BASE },
+    );
+    if (resultado.erros) {
+      correcao.erros = resultado.erros;
+      tela.correcao = correcao;
+      desenhar();
+      focar(document.getElementById('resumo-de-erros') ? 'resumo-de-erros' : 'titulo-dialogo');
+      return;
+    }
+    registros.eventos.push(resultado.evento);
+    armazenamento.gravar(registros);
+    tela.correcao = CORRECAO_VAZIA;
+    const quantos = Object.keys(resultado.evento.correcao).length;
+    concluirAjuste(correcao.id, correcao.id + ' corrigido: ' + quantos + (quantos === 1 ? ' campo mudou' : ' campos mudaram') +
+      '. Registrado como ' + resultado.evento.evento_id + '.', 'corrigir-' + correcao.id);
+  }
+
+  function registrarCancelamento(form) {
+    const cancelamento = { id: form.dataset.id, motivo: form.elements.motivo.value, erros: {} };
+    const registros = armazenamento.ler();
+    const resultado = D.cancelarSolicitacao(
+      { solicitacao_id: cancelamento.id, comercial_id: tela.perfilComercial, motivo: cancelamento.motivo },
+      { carga, registros, dataReferencia: DATA_DA_BASE },
+    );
+    if (resultado.erros) {
+      cancelamento.erros = resultado.erros;
+      tela.cancelamento = cancelamento;
+      desenhar();
+      focar(resultado.erros.motivo ? 'cancelar-motivo' : 'titulo-dialogo');
+      return;
+    }
+    registros.eventos.push(resultado.evento);
+    armazenamento.gravar(registros);
+    tela.cancelamento = CANCELAMENTO_VAZIO;
+    concluirAjuste(cancelamento.id, cancelamento.id + ' cancelado. Registrado como ' + resultado.evento.evento_id + '.', 'ver-' + cancelamento.id);
   }
 
   async function enviarPedido(form) {
@@ -473,6 +536,8 @@
     if (form.id === 'form-pedido') enviarPedido(form);
     else if (form.id === 'form-mudanca') registrarMudanca(form);
     else if (form.id === 'form-conversa') enviarMensagem(form, evento.submitter);
+    else if (form.id === 'form-correcao') registrarCorrecao(form);
+    else if (form.id === 'form-cancelamento') registrarCancelamento(form);
     else if (form.id === 'form-data') simularData(form);
   });
 
@@ -509,6 +574,14 @@
     'abrir-dados': () => abrirDialogo('dados'),
     'ver': (el) => abrirDialogo('consulta', el.dataset.id),
     'abrir-notificacoes': () => abrirDialogo('notificacoes'),
+    'corrigir': (el) => {
+      tela.correcao = CORRECAO_VAZIA;
+      abrirDialogo('corrigir', el.dataset.id);
+    },
+    'cancelar-pedido': (el) => {
+      tela.cancelamento = CANCELAMENTO_VAZIO;
+      abrirDialogo('cancelar', el.dataset.id);
+    },
     // Abrir o pedido a partir do aviso conta como ler esse aviso.
     'abrir-aviso': (el) => {
       marcarLidas([el.dataset.aviso]);
@@ -638,6 +711,8 @@
       tela.mudanca = MUDANCA_VAZIA;
       tela.conversa = CONVERSA_VAZIA;
       tela.conversaFeita = null;
+      tela.correcao = CORRECAO_VAZIA;
+      tela.cancelamento = CANCELAMENTO_VAZIO;
       // O pedido que estava aberto em Riscos pode ter sido apagado: o endereço volta para a fila.
       tela.selecionada = null;
       if (tela.area === 'riscos') history.replaceState(null, '', '#/riscos');
@@ -660,10 +735,14 @@
   // Ao sair do campo de valor, o número fica escrito como dinheiro: "1500000" vira "1.500.000,00".
   document.addEventListener('change', (evento) => {
     const campo = evento.target;
-    if (campo.id !== 'pedido-valor') return;
+    if (campo.id !== 'pedido-valor' && campo.id !== 'corrigir-valor') return;
     const valor = D.lerValor(campo.value);
     if (valor === null) return;
     campo.value = valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (campo.id === 'corrigir-valor') {
+      tela.correcao = lerCorrecao(campo.form);
+      return;
+    }
     tela.rascunho = lerFormulario(campo.form, RASCUNHO_VAZIO);
     salvarPreferencias();
   });
@@ -676,13 +755,14 @@
       campo.parentElement.querySelector('.arquivo__nomes').innerHTML = Telas.nomesDosArquivos(campo.files);
     }
 
-    if (idDoFormulario === 'form-pedido') {
-      // "Sem garantia" e as garantias se excluem: marcar um desmarca o outro lado.
-      if (campo.name === 'garantias' && campo.checked) {
-        for (const outra of campo.form.querySelectorAll('input[name="garantias"]')) {
-          if (outra !== campo && (campo.value === 'SEM_GARANTIA' || outra.value === 'SEM_GARANTIA')) outra.checked = false;
-        }
+    // "Sem garantia" e as garantias se excluem: marcar um desmarca o outro lado.
+    if (campo.name === 'garantias' && campo.checked) {
+      for (const outra of campo.form.querySelectorAll('input[name="garantias"]')) {
+        if (outra !== campo && (campo.value === 'SEM_GARANTIA' || outra.value === 'SEM_GARANTIA')) outra.checked = false;
       }
+    }
+
+    if (idDoFormulario === 'form-pedido') {
       tela.rascunho = lerFormulario(campo.form, RASCUNHO_VAZIO);
       salvarPreferencias(); // o rascunho sobrevive a um F5: ninguém preenche duas vezes
       // Só o pedaço que muda é refeito: redesenhar o formulário perderia o arquivo escolhido.
@@ -700,6 +780,10 @@
       if (campo.name === 'prazo_desejado' || campo.name === 'prioridade') {
         document.getElementById('previsao-do-pedido').innerHTML = Telas.previsaoDoPedido(fotografia(), tela.rascunho);
       }
+    } else if (idDoFormulario === 'form-correcao') {
+      tela.correcao = lerCorrecao(campo.form);
+    } else if (idDoFormulario === 'form-cancelamento') {
+      tela.cancelamento = { id: campo.form.dataset.id, motivo: campo.form.elements.motivo.value, erros: {} };
     } else if (idDoFormulario === 'form-conversa') {
       if (campo.name === 'texto') {
         tela.conversa = { id: campo.form.dataset.id, texto: campo.value, erros: tela.conversa.erros };

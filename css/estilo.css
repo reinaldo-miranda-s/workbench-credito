@@ -400,6 +400,19 @@ input[type="search"]::-webkit-search-cancel-button {
 .selo--documentos::before { border-radius: 1px; background: linear-gradient(90deg, var(--documentos) 0 36%, transparent 36% 64%, var(--documentos) 64%); }
 .selo--concluida { background: var(--concluida-fundo); }
 .selo--concluida::before { background: var(--concluida); }
+/* Cancelada: um X, formato que nenhuma etapa tem. */
+.selo--cancelada::before {
+  border-radius: 0;
+  background: linear-gradient(45deg, transparent 38%, var(--tinta-2) 38% 62%, transparent 62%),
+              linear-gradient(-45deg, transparent 38%, var(--tinta-2) 38% 62%, transparent 62%);
+}
+
+/* Pedido cancelado e correções no histórico. */
+.cancelamento { background: var(--recebida-fundo); border-radius: var(--raio); padding: 12px 14px; margin: 4px 0 8px; }
+.cancelamento p { margin: 0 0 4px; white-space: pre-line; }
+.cancelamento p:last-child { margin: 0; }
+.correcoes { display: grid; gap: 2px; margin: 4px 0 0; padding: 0; list-style: none; font-size: var(--pequeno); }
+.historico__oque .correcoes { flex-basis: 100%; }
 
 .prazo small { font-size: var(--miudo); color: var(--tinta-2); white-space: nowrap; } /* o espaço antes do small separa; margem recuaria a quebra de linha */
 .prazo--atrasado small { color: var(--atraso); font-weight: 600; }

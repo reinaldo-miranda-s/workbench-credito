@@ -4,11 +4,11 @@ Os testes são automatizados e foram executados de verdade. São três conjuntos
 
 | Conjunto | O que faz | Comando | Última execução |
 |---|---|---|---|
-| Regras | Testa as regras do case sem navegador, contra a carga da planilha | `npm test` | 151 de 151 |
-| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 100 de 100 |
-| Quebras | Quebra uma regra por vez numa cópia do código e confere se algum teste acusa | `npm run test:quebras` | 33 de 33 acusadas |
+| Regras | Testa as regras do case sem navegador, contra a carga da planilha | `npm test` | 172 de 172 |
+| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 105 de 105 |
+| Quebras | Quebra uma regra por vez numa cópia do código e confere se algum teste acusa | `npm run test:quebras` | 46 de 46 acusadas |
 
-A saída completa da última execução (06/12/2026) está em [evidencias/testes-automatizados.txt](evidencias/testes-automatizados.txt). As capturas de tela da pasta `evidencias/` são tiradas pelos próprios testes de interface, no momento em que a verificação passa. Nenhuma foi montada à mão.
+A saída completa da última execução (07/12/2026) está em [evidencias/testes-automatizados.txt](evidencias/testes-automatizados.txt). As capturas de tela da pasta `evidencias/` são tiradas pelos próprios testes de interface, no momento em que a verificação passa. Nenhuma foi montada à mão.
 
 ## A carga, pedido a pedido
 
@@ -49,7 +49,7 @@ Com a data de referência avançando (o controle de simulação da aplicação),
 
 ## Cenários
 
-Os doze primeiros são os seis grupos que o case pede. Do 27 ao 36 são as funções que vieram depois: previsão, conversa com anexos, visão por analista, quadro, documentos na abertura, o que um gerente vê do pedido de outro valor e garantia, parecer ao concluir e central de notificações. Os outros cobrem regras da seção 4 que não estavam na lista e o uso das telas. Onde a evidência é um teste, o nome entre aspas é o que aparece na saída dos testes.
+Os doze primeiros são os seis grupos que o case pede. Do 27 ao 39 são as funções que vieram depois: previsão, conversa com anexos, visão por analista, quadro, documentos na abertura, o que um gerente vê do pedido de outro valor e garantia, parecer ao concluir e central de notificações. Os outros cobrem regras da seção 4 que não estavam na lista e o uso das telas. Onde a evidência é um teste, o nome entre aspas é o que aparece na saída dos testes.
 
 | # | Cenário | Resultado esperado | Resultado observado | Evidência |
 |---|---|---|---|---|
@@ -88,6 +88,9 @@ Os doze primeiros são os seis grupos que o case pede. Do 27 ao 36 são as funç
 | 34 | **Valor, garantia e 5 Cs:** abrir pedido com R$ 2.000.000,00 e duas garantias, depois olhar a ficha e a Gestão | Riscos recebe o que precisa para Capacidade e Colateral | O valor vira dinheiro ao sair do campo; "Sem garantia" desmarca as outras. Aparece na confirmação, na ficha e na coluna Valor da Gestão. Pedido da planilha mostra "Não informado". Os documentos e os motivos de pendência vêm agrupados em Caráter, Capacidade, Capital, Colateral e Condições | testes do bloco "Valor da operação e garantia proposta" |
 | 35 | **Parecer ao concluir e reabertura:** Riscos conclui a SOL-001 como Negado, com parecer e PDF; COM-02 anexa documentos novos | Concluir diz o resultado e por quê; o Comercial pode reabrir | Sem resultado e sem parecer o envio é recusado, cada erro no seu campo. Registrado, a ficha mostra "Resultado da análise ✕ Negado" e o parecer, e a conversa traz o PDF. COM-02 vê o resultado no cartão e "Reabrir com documentos"; ao enviar, o pedido volta para Em análise com o mesmo analista. Aprovado não tem o botão | [35](evidencias/35-parecer-da-analise.png) |
 | 36 | **Central de notificações:** Riscos pede documentos da SOL-001; COM-02 abre as notificações | O Comercial sabe o que Riscos fez sem abrir pedido por pedido | O botão mostra "1" não lida; a janela traz "RIS-01 pediu documentos de SOL-001" com o texto. Marcar como lida zera o número e continua assim depois de recarregar. Cada perfil tem os seus avisos | [36](evidencias/36-central-de-notificacoes.png) |
+| 37 | **Corrigir o pedido:** COM-01 abre a janela de correção do pedido novo, muda valor, garantia, prioridade e prazo e dá o motivo | Cada campo mudado vira um evento com o de antes e o de depois | A janela vem preenchida; sem motivo o envio é recusado. O pedido muda nas três telas e o histórico mostra "→ passou para". A etapa não muda |
+| 38 | **Cancelar o pedido:** COM-01 cancela o pedido novo, informando o motivo | O pedido sai da fila e dos abertos, mas continua na lista e no histórico | Sem motivo o envio é recusado. Riscos vê o aviso de cancelamento e não tem formulário de etapa. Os indicadores abertos caem em 1 |
+| 39 | **Pedido cancelado, visto por Riscos:** ficha, conversa encerrada e histórico | O cancelamento aparece como evento, com quem fez e por quê | Selo "Cancelada", "Pedido cancelado por COM-01 (Comercial)" e o evento EVT-016 no histórico |
 | 33 | **Pedido de outro gerente:** COM-01 escolhe a Empresa Ficticia 01, que tem dois pedidos do COM-02 | Vê a situação, não o conteúdo | "SOL-001 · Em análise · aberto por COM-02 · analista RIS-01", sem botão para abrir. Como COM-02, os mesmos pedidos abrem com descrição, conversa e documentos | teste "ao escolher a empresa, o formulário mostra a situação…" |
 
 ## Os testes acusam quando a regra quebra?
@@ -97,38 +100,51 @@ Teste que passa não prova muito se continuar passando com a regra errada. O com
 | Regra quebrada de propósito | Como | Testes que acusaram |
 |---|---|---|
 | Prazo igual à referência não é atraso | `<` virou `<=` | 13 |
-| Aberto é toda etapa diferente de Concluída | Todo pedido conta como aberto | 16 |
+| Aberto é toda etapa diferente de Concluída | Todo pedido conta como aberto | 19 |
 | Evento cancelado não altera a etapa | Cancelado passa a valer | 19 |
 | Evento posterior à referência não altera a etapa | Posterior passa a valer | 18 |
-| Evento do próprio dia da referência vale | `>` virou `>=` | 15 |
+| Evento do próprio dia da referência vale | `>` virou `>=` | 29 |
 | No empate de data e hora da carga vale o maior `evento_id` | Desempate removido | 2 |
-| Identificadores são normalizados | Normalização removida | 17 |
+| Identificadores são normalizados | Normalização removida | 18 |
 | Linha repetida não conta duas vezes | Repetida entra na lista | 15 |
 | Aguardando documentos exige motivo | Motivo deixa de ser exigido | 2 |
 | Pedido novo abre na data de referência | Data fixa no lugar | 1 |
-| Evento novo recebe a data de referência | Data fixa no lugar | 1 |
+| Evento novo recebe a data de referência | Data fixa no lugar | 2 |
 | Vale a data: evento futuro da carga passa à frente de evento antigo da aplicação | Eventos da aplicação sempre por último | 1 |
 | No mesmo dia, o evento da aplicação vem depois dos da carga | Dentro do dia passa a valer a hora | 1 |
 | Pedido novo vai para o analista com menos pedidos com Riscos | Vai para o que tem mais | 7 |
 | Pedido esperando o Comercial não pesa na distribuição | Passa a contar todos os abertos | 8 |
 | Previsão conta só a fila do mesmo analista | Conta a fila de todos | 4 |
-| Devolver para análise exige anexo | Anexo deixa de ser exigido | 1 |
+| Devolver para análise exige anexo | Anexo deixa de ser exigido | 2 |
 | O documento do Comercial devolve o pedido para quem pediu | Volta sempre para RIS-01 | 1 |
 | Pedido novo sem valor não abre | Validação removida | 1 |
-| Valor ilegível não abre o pedido | Validação removida | 1 |
-| Valor acima de R$ 10 bilhões pede conferência | Limite removido | 1 |
+| Valor ilegível não abre o pedido | Validação removida | 2 |
+| Valor acima de R$ 10 bilhões pede conferência | Limite removido | 2 |
 | "Sem garantia" não combina com outra garantia | Combinação aceita | 1 |
-| Pedido novo precisa de garantia ou "Sem garantia" | Lista vazia aceita | 2 |
+| Pedido novo precisa de garantia ou "Sem garantia" | Lista vazia aceita | 3 |
 | Concluir exige o resultado da análise | Validação removida | 1 |
 | Concluir exige o parecer escrito | Validação removida | 1 |
 | Pedido aprovado não pode ser reaberto | Aprovado passa a poder | 2 |
 | Aviso que veio da carga nasce lido | Tudo da carga nasce não lido | 1 |
 | Documento da abertura passa pela regra dos anexos | Validação removida | 1 |
 | Documento da abertura entra na conversa do pedido novo | Mensagem não é criada | 1 |
-| Pedido novo segue as mesmas regras da carga, atraso inclusive | Pedidos novos ficam fora da conta | 8 |
+| Pedido novo segue as mesmas regras da carga, atraso inclusive | Pedidos novos ficam fora da conta | 20 |
 | Identificador novo vem do maior número já usado | Passa a contar os registros | 1 |
 | Número de evento descartado na carga não é reaproveitado | Passa a olhar só os eventos aproveitados | 1 |
 | Hipótese: na fila, prioridade só desempata prazo igual | Desempate removido | 1 |
+| Cancelar exige o motivo | Validação removida | 1 |
+| Corrigir exige o motivo | Validação removida | 1 |
+| Corrigir sem mudar nada é recusado | Validação removida | 1 |
+| Só quem abriu o pedido corrige ou cancela | Dono do pedido deixa de ser conferido | 1 |
+| Pedido concluído não se cancela nem se corrige | Validação removida | 1 |
+| Pedido cancelado não recebe mudança de etapa | Validação removida | 1 |
+| Pedido cancelado não recebe mensagem | Validação removida | 1 |
+| Pedido cancelado não conta como concluído para o analista | Conta todo pedido fechado | 1 |
+| Cancelada não é uma das quatro etapas dos indicadores | Passa a ser contada | 1 |
+| Correção e cancelamento não mudam a etapa | Passam a mudar | 1 |
+| Correção do Comercial não vira aviso para ele mesmo | Passa a avisar | 1 |
+| Prazo só é conferido se foi ele que mudou na correção | Sempre conferido | 2 |
+| Corrigir valor num pedido da planilha, sem valor, não é obrigatório | Passa a ser obrigatório | 2 |
 
 ## Para repetir
 

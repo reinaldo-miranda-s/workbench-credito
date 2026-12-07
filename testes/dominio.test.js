@@ -741,6 +741,170 @@ describe('Parecer ao concluir e reabertura', () => {
   });
 });
 
+describe('Correção e cancelamento do pedido', () => {
+  const aberto = () => {
+    const registros = semRegistros();
+    return { registros, id: abrir(registros).solicitacao.solicitacao_id };
+  };
+  const guardar = (registros, r) => {
+    if (r.evento) registros.eventos.push(r.evento);
+    return r;
+  };
+  const corrigir = (registros, id, dados = {}) => guardar(registros, D.corrigirSolicitacao({
+    solicitacao_id: id, comercial_id: 'COM-02', valor: '2.000.000,00', garantias: ['AVAL', 'RECEBIVEIS_CARTAO'],
+    descricao: pedidoValido.descricao, prioridade: 'ALTA', prazo_desejado: '2026-12-05', motivo: 'Valor digitado errado.', ...dados,
+  }, contexto(registros)));
+  const cancelar = (registros, id, dados = {}) => guardar(registros, D.cancelarSolicitacao({
+    solicitacao_id: id, comercial_id: 'COM-02', motivo: 'Aberto por engano.', ...dados,
+  }, contexto(registros)));
+
+  test('corrigir vira evento com o "de" e o "para" de cada campo que mudou, e só desses', () => {
+    const { registros, id } = aberto();
+    const r = corrigir(registros, id, { prazo_desejado: '2026-12-20', prioridade: 'NORMAL' });
+    assert.equal(r.evento.acao, 'CORRECAO');
+    assert.equal(r.evento.motivo, 'Valor digitado errado.');
+    assert.equal(r.evento.comercial_id, 'COM-02');
+    assert.deepEqual(r.evento.correcao, {
+      valor: { de: 1500000, para: 2000000 },
+      prioridade: { de: 'ALTA', para: 'NORMAL' },
+      prazo_desejado: { de: '2026-12-05', para: '2026-12-20' },
+    });
+  });
+
+  test('o pedido passa a dizer o que foi corrigido; etapa, analista e histórico seguem os mesmos', () => {
+    const { registros, id } = aberto();
+    const antes = pedido(id, registros);
+    corrigir(registros, id, { garantias: ['IMOVEL'], descricao: 'Capital de giro, 12 meses' });
+    const s = pedido(id, registros);
+    assert.deepEqual([s.valor, s.garantias, s.descricao], [2000000, ['IMOVEL'], 'Capital de giro, 12 meses']);
+    assert.deepEqual([s.etapa, s.responsavel, s.comQuem, s.correcoes], [antes.etapa, antes.responsavel, antes.comQuem, 1]);
+    assert.equal(s.historico.length, antes.historico.length + 1);
+    assert.equal(s.historico.at(-1).aplicado, true);
+  });
+
+  test('duas correções valem na ordem em que foram registradas', () => {
+    const { registros, id } = aberto();
+    corrigir(registros, id, { valor: '2.000.000,00' });
+    corrigir(registros, id, { valor: '2.500.000,00' });
+    assert.deepEqual([pedido(id, registros).valor, pedido(id, registros).correcoes], [2500000, 2]);
+  });
+
+  test('corrigir o prazo muda o atraso na hora, e a correção não vira pendência nem aviso', () => {
+    const { registros, id } = aberto();
+    mudar(registros, { solicitacao_id: id, etapa: 'AGUARDANDO_DOCUMENTOS', motivo: 'Falta o balanço' });
+    corrigir(registros, id, { prazo_desejado: '2026-11-25' });
+    const s = pedido(id, registros);
+    assert.equal(s.atrasada, true);
+    assert.equal(s.diasDeAtraso, 6);
+    assert.equal(s.pendencia.motivo, 'Falta o balanço');
+    const avisos = D.notificacoesDoComercial(situacao(registros), 'COM-02', []);
+    assert.equal(avisos.filter((a) => a.solicitacao_id === id).length, 1);
+  });
+
+  test('corrigir exige o motivo, e recusa o que não mudou nada', () => {
+    const { registros, id } = aberto();
+    assert.equal(corrigir(registros, id, { motivo: '  ' }).erros.motivo, 'Diga o que está corrigindo e por quê. Riscos lê esse texto.');
+    const igual = corrigir(registros, id, { valor: '1.500.000,00' });
+    assert.equal(igual.erros.correcao, 'Nada foi alterado. Mude ao menos um campo.');
+    assert.equal(registros.eventos.length, 0);
+  });
+
+  test('corrigir confere cada campo com a mesma regra de abrir o pedido', () => {
+    const { registros, id } = aberto();
+    const r = corrigir(registros, id, { valor: 'abc', garantias: [], descricao: ' ', prioridade: 'URGENTE', prazo_desejado: '0202-01-01' });
+    assert.deepEqual(Object.keys(r.erros).sort(), ['descricao', 'garantias', 'prazo_desejado', 'prioridade', 'valor']);
+    assert.equal(corrigir(registros, id, { valor: '20.000.000.000,00' }).erros.valor, 'Confira o valor: passa de R$ 10 bilhões.');
+    assert.equal(registros.eventos.length, 0);
+  });
+
+  test('pedido da planilha, sem valor nem garantia, corrige outro campo sem ser obrigado a preenchê-los', () => {
+    const registros = semRegistros();
+    const daCarga = situacao(registros).find((s) => s.aberta && s.valor === undefined && s.prazo_desejado >= '2026-12-01');
+    const r = guardar(registros, D.corrigirSolicitacao({
+      solicitacao_id: daCarga.solicitacao_id, comercial_id: daCarga.comercial_id, valor: '', garantias: [],
+      descricao: daCarga.descricao, prioridade: daCarga.prioridade, prazo_desejado: '2026-12-30', motivo: 'Cliente pediu mais prazo',
+    }, contexto(registros)));
+    assert.deepEqual(Object.keys(r.evento.correcao), ['prazo_desejado']);
+    assert.equal(pedido(daCarga.solicitacao_id, registros).prazo_desejado, '2026-12-30');
+  });
+
+  test('prazo antigo, fora da faixa de um pedido novo, não impede corrigir outro campo', () => {
+    const antiga = cargaDeTeste([{ solicitacao_id: 'SOL-001', prazo_desejado: '2024-01-01' }]);
+    const dados = {
+      solicitacao_id: 'SOL-001', comercial_id: 'COM-01', valor: '', garantias: [], descricao: 'Pedido de teste',
+      prioridade: 'ALTA', prazo_desejado: '2024-01-01', motivo: 'Prioridade errada',
+    };
+    const r = D.corrigirSolicitacao(dados, { carga: antiga, registros: semRegistros(), dataReferencia: REF });
+    assert.deepEqual(r.evento.correcao, { prioridade: { de: 'NORMAL', para: 'ALTA' } });
+    const trocando = D.corrigirSolicitacao({ ...dados, prazo_desejado: '2023-01-01' }, { carga: antiga, registros: semRegistros(), dataReferencia: REF });
+    assert.ok(trocando.erros.prazo_desejado);
+  });
+
+  test('só o Comercial que abriu o pedido corrige ou cancela', () => {
+    const { registros, id } = aberto();
+    assert.equal(corrigir(registros, id, { comercial_id: 'COM-01' }).erros.solicitacao_id, 'Só quem abriu a solicitação pode corrigi-la ou cancelá-la.');
+    assert.equal(cancelar(registros, id, { comercial_id: 'COM-01' }).erros.solicitacao_id, 'Só quem abriu a solicitação pode corrigi-la ou cancelá-la.');
+    assert.equal(corrigir(registros, 'SOL-999').erros.solicitacao_id, 'Solicitação não encontrada.');
+    assert.equal(registros.eventos.length, 0);
+  });
+
+  test('cancelar exige o motivo e tira o pedido da fila sem apagá-lo', () => {
+    const { registros, id } = aberto();
+    assert.equal(cancelar(registros, id, { motivo: '' }).erros.motivo, 'Diga por que está cancelando. Riscos e a Gestão leem esse texto.');
+    const antes = indicadores(registros);
+    const r = cancelar(registros, id);
+    assert.equal(r.evento.acao, 'CANCELAMENTO');
+    const s = pedido(id, registros);
+    assert.deepEqual([s.etapa, s.aberta, s.cancelada, s.comQuem, s.atrasada], ['CANCELADA', false, true, null, false]);
+    assert.deepEqual(s.cancelamento, { motivo: 'Aberto por engano.', comercial_id: 'COM-02', data: REF });
+    assert.equal(s.historico.at(-1).acao, 'CANCELAMENTO');
+    const depois = indicadores(registros);
+    assert.equal(depois.abertas, antes.abertas - 1);
+    assert.equal(depois.total, antes.total);
+    assert.equal(Object.values(depois.porEtapa).reduce((a, b) => a + b, 0), antes.total - 1);
+    assert.equal('CANCELADA' in depois.porEtapa, false);
+  });
+
+  test('pedido cancelado não conta como concluído, nem entra na previsão ou na carga do analista', () => {
+    const { registros, id } = aberto();
+    const antes = D.porAnalista(situacao(registros), carga.perfis.riscos);
+    const mediaAntes = D.tempoMedio(situacao(registros));
+    cancelar(registros, id);
+    const lista = situacao(registros);
+    assert.equal(D.tempoMedio(lista), mediaAntes);
+    assert.equal(D.previsoes(lista, REF)[id], undefined);
+    const dele = D.porAnalista(lista, carga.perfis.riscos);
+    assert.deepEqual(dele.map((a) => a.concluidas), antes.map((a) => a.concluidas));
+    assert.equal(dele.reduce((n, a) => n + a.comRiscos, 0), antes.reduce((n, a) => n + a.comRiscos, 0) - 1);
+  });
+
+  test('depois de cancelado, nada mais se registra no pedido', () => {
+    const { registros, id } = aberto();
+    cancelar(registros, id);
+    assert.equal(mudar(registros, { solicitacao_id: id, etapa: 'EM_ANALISE' }).erros.solicitacao_id,
+      'Esta solicitação foi cancelada pelo Comercial: não há etapa para mudar.');
+    const conversa = D.registrarMensagem({ solicitacao_id: id, texto: 'oi', papel: 'COMERCIAL', autor: 'COM-02' }, contexto(registros));
+    assert.equal(conversa.erros.solicitacao_id, 'Esta solicitação foi cancelada pelo Comercial.');
+    assert.equal(corrigir(registros, id).erros.solicitacao_id, 'Esta solicitação já foi cancelada.');
+    assert.equal(cancelar(registros, id).erros.solicitacao_id, 'Esta solicitação já foi cancelada.');
+  });
+
+  test('pedido concluído não se corrige nem se cancela: reabre pela conversa', () => {
+    const { registros, id } = aberto();
+    mudar(registros, { solicitacao_id: id, etapa: 'CONCLUIDA' });
+    const msg = 'Esta solicitação já foi concluída. Para nova análise, envie documentos pela conversa.';
+    assert.equal(corrigir(registros, id).erros.solicitacao_id, msg);
+    assert.equal(cancelar(registros, id).erros.solicitacao_id, msg);
+  });
+
+  test('correção não mexe em "desde": a contagem de dias na etapa segue a etapa', () => {
+    const { registros, id } = aberto();
+    const antes = pedido(id, registros).desde;
+    corrigir(registros, id, { valor: '3.000.000,00' });
+    assert.equal(pedido(id, registros).desde, antes);
+  });
+});
+
 describe('Notificações do Comercial', () => {
   const lista = (registros) => D.situacaoDasSolicitacoes(carga, registros, REF);
   const doComercial = (registros, id = 'COM-02', lidas = []) => D.notificacoesDoComercial(lista(registros), id, lidas);

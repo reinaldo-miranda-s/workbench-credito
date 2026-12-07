@@ -742,6 +742,7 @@ describe('Parecer ao concluir, reabertura e notificações', () => {
     await page.locator('#mudanca-motivo').fill('Endividamento acima do limite da política.');
     await page.getByLabel(/^Anexar a análise/).setInputFiles(arquivo('parecer-credito.pdf'));
     await page.getByRole('button', { name: 'Registrar mudança' }).click();
+    await page.locator('#feito').waitFor();
     const ficha = await texto(page.locator('.ficha'));
     assert.match(ficha, /Resultado da análise ✕ Negado/);
     assert.match(ficha, /Parecer de RIS-01 Endividamento acima do limite da política\./);
@@ -759,6 +760,7 @@ describe('Parecer ao concluir, reabertura e notificações', () => {
     await cartaoDe(page, 'SOL-001').getByRole('button', { name: /^Reabrir com documentos/ }).click();
     await page.getByLabel(/^Anexos/).setInputFiles(arquivo('balanco-novo.pdf'));
     await page.getByRole('button', { name: 'Enviar documentos e reabrir a análise' }).click();
+    await page.locator('#feito-conversa').waitFor();
     await page.keyboard.press('Escape');
     const depois = await texto(cartaoDe(page, 'SOL-001'));
     assert.match(depois, /Em análise/);
@@ -819,6 +821,131 @@ describe('Parecer ao concluir, reabertura e notificações', () => {
     await irPara(page, '#/comercial');
     await page.getByLabel('Perfil simulado').selectOption('COM-03');
     assert.equal(await texto(page.locator('#abrir-notificacoes')), 'Notificações');
+  });
+});
+
+describe('Corrigir e cancelar o pedido', () => {
+  const cartaoDe = (page, codigo) => page.locator('.cartao', { has: page.locator('.codigo', { hasText: codigo }) });
+  const comNovoPedido = async () => {
+    const page = await abrir();
+    await enviarPedido(page);
+    return page;
+  };
+
+  test('a janela de correção vem preenchida, exige o motivo e fecha com Esc devolvendo o foco ao botão', async () => {
+    const page = await comNovoPedido();
+    await page.locator('#corrigir-SOL-013').click();
+    assert.equal(await janelaAberta(page), true);
+    assert.equal(await page.locator('#corrigir-valor').inputValue(), '2.000.000,00');
+    assert.equal(await page.locator('#corrigir-garantias-AVAL').isChecked(), true);
+    assert.equal(await page.locator('#corrigir-prioridade-ALTA').isChecked(), true);
+    assert.equal(await page.locator('#corrigir-prazo').inputValue(), '2026-12-10');
+
+    await page.getByRole('button', { name: 'Registrar correção' }).click();
+    assert.deepEqual(await page.locator('#form-correcao .erro').allInnerTexts(), [
+      'Diga o que está corrigindo e por quê. Riscos lê esse texto.',
+    ]);
+    await page.locator('#corrigir-motivo').fill('Só para ver.');
+    await page.getByRole('button', { name: 'Registrar correção' }).click();
+    assert.match(await texto(page.locator('#resumo-de-erros')), /Nada foi alterado\. Mude ao menos um campo\./);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('workbench-credito:registros')).eventos.length), 0);
+
+    await page.keyboard.press('Escape');
+    assert.equal(await janelaAberta(page), false);
+    assert.equal(await focoEm(page), 'corrigir-SOL-013');
+  });
+
+  test('corrigir grava um evento com o de antes e o de depois, e o pedido muda nas três telas', async () => {
+    const page = await comNovoPedido();
+    await page.locator('#corrigir-SOL-013').click();
+    await page.locator('#corrigir-valor').fill('2500000');
+    await page.locator('#corrigir-valor').blur();
+    assert.equal(await page.locator('#corrigir-valor').inputValue(), '2.500.000,00');
+    await page.locator('#corrigir-garantias-IMOVEL').check();
+    await page.locator('#corrigir-prioridade-NORMAL').check();
+    await page.locator('#corrigir-prazo').fill('2026-12-20');
+    await page.locator('#corrigir-motivo').fill('Valor e garantia digitados errado na abertura.');
+    await captura(page, '37-correcao-do-pedido');
+    await page.getByRole('button', { name: 'Registrar correção' }).click();
+
+    assert.equal(await janelaAberta(page), false);
+    assert.equal(await texto(page.locator('#anuncio')), 'SOL-013 corrigido: 4 campos mudaram. Registrado como EVT-016.');
+    const cartao = await texto(cartaoDe(page, 'SOL-013'));
+    assert.match(cartao, /R\$\s2\.500\.000,00/);
+    assert.match(cartao, /prioridade normal/);
+    assert.match(cartao, /corrigido 1 vez/);
+
+    const eventos = (await gravado(page)).eventos;
+    assert.equal(eventos.length, 1);
+    assert.equal(eventos[0].acao, 'CORRECAO');
+    assert.equal(eventos[0].comercial_id, 'COM-01');
+    assert.deepEqual(eventos[0].correcao.valor, { de: 2000000, para: 2500000 });
+
+    await irPara(page, '#/riscos/SOL-013');
+    const ficha = await texto(page.locator('.ficha'));
+    assert.match(ficha, /Valor da operação R\$\s2\.500\.000,00/);
+    assert.match(ficha, /Garantia proposta Aval ou fiança dos sócios, Imóvel/);
+    assert.match(ficha, /Prioridade Normal/);
+    assert.match(ficha, /Correções 1 vez/);
+    const historico = await texto(page.locator('.historico'));
+    assert.match(historico, /Correção Valor e garantia digitados errado na abertura\./);
+    assert.match(historico, /Valor da operação: R\$\s2\.000\.000,00 → passou para R\$\s2\.500\.000,00/);
+    assert.match(historico, /Prazo desejado: 10\/12\/2026 → passou para 20\/12\/2026/);
+    assert.match(historico, /COM-01 \(Comercial\) · EVT-016/);
+    assert.equal(await page.locator('#form-mudanca').count(), 1, 'a etapa continua a mesma e o formulário de etapa segue disponível');
+  });
+
+  test('cancelar exige o motivo, tira o pedido da fila e dos abertos, e ele continua na lista e no histórico', async () => {
+    const page = await comNovoPedido();
+    await irPara(page, '#/gestao');
+    const antes = await indicadores(page);
+    await irPara(page, '#/comercial');
+    await page.locator('#cancelar-SOL-013').click();
+    await page.getByRole('button', { name: 'Cancelar SOL-013' }).click();
+    assert.equal(await texto(page.locator('#form-cancelamento .erro')), 'Diga por que está cancelando. Riscos e a Gestão leem esse texto.');
+    assert.equal(await focoEm(page), 'cancelar-motivo');
+    await page.locator('#cancelar-motivo').fill('Aberto na empresa errada.');
+    await captura(page, '38-cancelar-pedido');
+    await page.getByRole('button', { name: 'Cancelar SOL-013' }).click();
+
+    assert.equal(await janelaAberta(page), false);
+    assert.equal(await texto(page.locator('#anuncio')), 'SOL-013 cancelado. Registrado como EVT-016.');
+    const cartao = cartaoDe(page, 'SOL-013');
+    assert.match(await texto(cartao), /Cancelado por COM-01 em 01\/12\/2026\. Aberto na empresa errada\./);
+    assert.equal(await cartao.getByRole('button', { name: /^Corrigir/ }).count(), 0);
+    assert.equal(await cartao.getByRole('button', { name: /^Cancelar pedido/ }).count(), 0);
+    assert.equal(await focoEm(page), 'ver-SOL-013');
+
+    await irPara(page, '#/gestao');
+    const depois = await indicadores(page);
+    assert.equal(depois.abertas, antes.abertas - 1);
+    assert.ok((await codigosDaTabela(page)).includes('SOL-013'), 'o pedido continua na lista');
+    await irPara(page, '#/riscos/SOL-013');
+    assert.match(await texto(page.locator('.cancelamento')), /Pedido cancelado por COM-01 \(Comercial\) em 01\/12\/2026\. Aberto na empresa errada\./);
+    assert.equal(await page.locator('#form-mudanca').count(), 0, 'Riscos não muda a etapa de pedido cancelado');
+    assert.match(await texto(page.locator('.conversa')), /conversa está encerrada/);
+    assert.match(await texto(page.locator('.historico')), /Cancelamento etapa atual Aberto na empresa errada\./);
+    await captura(page, '39-pedido-cancelado');
+
+    await page.reload();
+    assert.match(await texto(page.locator('.cancelamento')), /Pedido cancelado/);
+  });
+
+  test('pedido concluído não oferece corrigir nem cancelar', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    await mudarEtapa(page, 'SOL-001', 'Concluída');
+    await irPara(page, '#/comercial');
+    await page.getByLabel('Perfil simulado').selectOption('COM-02');
+    const cartao = cartaoDe(page, 'SOL-001');
+    assert.equal(await cartao.getByRole('button', { name: /^Corrigir/ }).count(), 0);
+    assert.equal(await cartao.getByRole('button', { name: /^Cancelar pedido/ }).count(), 0);
+  });
+
+  test('na simulação de data não se corrige nem se cancela', async () => {
+    const page = await comNovoPedido();
+    await simular(page, '2026-12-03');
+    assert.equal(await page.locator('#corrigir-SOL-013').count(), 0);
+    assert.equal(await page.locator('#cancelar-SOL-013').count(), 0);
   });
 });
 
@@ -1390,6 +1517,16 @@ describe('Acessibilidade', () => {
     await page.keyboard.press('Escape');
     await page.locator('#responder-SOL-001').click();
     await conferir('Comercial enviando documentos pela conversa');
+    await page.keyboard.press('Escape');
+    await page.locator('#corrigir-SOL-001').click();
+    await conferir('Janela de correção');
+    await page.getByRole('button', { name: 'Registrar correção' }).click();
+    await conferir('Janela de correção com erros');
+    await page.keyboard.press('Escape');
+    await page.locator('#cancelar-SOL-001').click();
+    await conferir('Janela de cancelamento');
+    await page.getByRole('button', { name: 'Cancelar SOL-001' }).click();
+    await conferir('Janela de cancelamento com erro');
     await page.keyboard.press('Escape');
 
     await irPara(page, '#/gestao');
