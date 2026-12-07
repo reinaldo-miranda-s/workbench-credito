@@ -614,7 +614,7 @@ var Telas = (function () {
           ${recorte('MEUS', 'Meus', doPerfil.length)}
         </div>
         <p class="apagado">${podeMover
-          ? 'Arraste o cartão para outra coluna ou use Mover. Para Aguardando documentos, o motivo é pedido antes.'
+          ? 'Arraste o cartão para outra coluna ou use Mover. Aguardando documentos e Concluída abrem uma janela com o que é obrigatório: o que falta, ou o resultado e o parecer.'
           : 'Simulação de data: só leitura.'}</p>
       </div>
       <div class="quadro">
@@ -757,7 +757,7 @@ var Telas = (function () {
 
         ${grupoDeOpcoes('etapa', 'Nova etapa', outrasEtapas, mudanca.etapa, erros.etapa, dicaDaEtapa)}
 
-        ${concluindo ? grupoDeOpcoes('decisao', 'Resultado da análise', D.DECISOES, mudanca.decisao, erros.decisao) : ''}
+        ${concluindo ? grupoDeOpcoes('decisao', 'Resultado da análise <span class="marca-campo">(obrigatório)</span>', D.DECISOES, mudanca.decisao, erros.decisao) : ''}
 
         <div class="campo${erros.motivo ? ' campo--erro' : ''}">
           <label for="mudanca-motivo">${concluindo

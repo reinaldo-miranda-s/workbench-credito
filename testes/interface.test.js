@@ -1123,6 +1123,32 @@ describe('Quadro de Riscos', () => {
     assert.equal(await focoEm(page), 'mover-SOL-002', 'o foco volta para o cartão, já na coluna nova');
   });
 
+  test('arrastar para Concluída abre a janela com o resultado e o parecer para preencher', async () => {
+    const page = await abrir('#/riscos');
+    await page.getByRole('button', { name: 'Quadro' }).click();
+    await page.locator('#cartao-SOL-006').dragTo(coluna(page, 'CONCLUIDA'));
+    assert.equal(await janelaAberta(page), true, 'concluir pede resultado e parecer: não registra direto');
+    assert.equal(await page.getByRole('radio', { name: 'Concluída' }).isChecked(), true);
+    assert.equal(await page.getByRole('group', { name: /Resultado da análise/ }).count(), 1, 'o resultado aparece para escolher');
+    assert.match(await texto(page.locator('label[for="mudanca-motivo"]')), /Parecer \(obrigatório\)/);
+    await focoChegaEm(page, 'decisao-' + 'APROVADO');
+    assert.equal(await gravado(page), null, 'nada foi gravado ainda');
+
+    await page.getByRole('button', { name: 'Registrar mudança' }).click();
+    assert.equal(await texto(page.locator('#erro-motivo')), 'Escreva o parecer: o que foi analisado e por que esse resultado.');
+    assert.equal(await gravado(page), null);
+
+    await page.getByRole('radio', { name: 'Aprovado com ressalvas' }).check();
+    await page.locator('#mudanca-motivo').fill('Capacidade de pagamento ok, garantia abaixo do pedido.');
+    await captura(page, '41-quadro-concluir-pede-parecer');
+    await page.getByRole('button', { name: 'Registrar mudança' }).click();
+    assert.equal(await janelaAberta(page), false);
+    assert.ok((await codigosDa(page, 'CONCLUIDA')).includes('SOL-006'));
+    const evento = (await gravado(page)).eventos[0];
+    assert.deepEqual([evento.etapa, evento.decisao], ['CONCLUIDA', 'APROVADO_COM_RESSALVAS']);
+    assert.equal(await focoEm(page), 'mover-SOL-006');
+  });
+
   test('sem arrastar: o botão Mover faz o mesmo pelo teclado', async () => {
     const page = await abrir('#/riscos');
     await page.getByRole('button', { name: 'Quadro' }).click();

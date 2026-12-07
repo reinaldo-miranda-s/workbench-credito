@@ -78,6 +78,10 @@ Na Gestão, cada analista tem o seu SLA, e só conta o tempo em que o pedido est
 
 Duas escolhas minhas. A meta de 3 dias corridos é hipótese, o case não define SLA. E repasse para outro analista não é resposta: o analista que recebeu começa do zero, e quem repassou não ganha uma resposta de graça. Pedido cancelado também não vira resposta. Nada disso é gravado: a passagem sai do histórico, como o resto.
 
+## O quadro pede o que a etapa exige
+
+No quadro, soltar o cartão numa coluna registrava a etapa na hora. Isso funcionava para Recebida e Em análise, que não pedem nada, e Aguardando documentos já abria uma janela pedindo o motivo. Concluída não: soltar lá dava só um aviso de erro, e a pessoa não tinha onde escrever o resultado e o parecer. Agora toda etapa com campo obrigatório abre a mesma janela do botão Mover, com a etapa já marcada, os campos obrigatórios à mostra e o foco no primeiro. Se uma regra nova passar a exigir algo, a janela abre com o erro, em vez de só avisar.
+
 ## Uso de IA
 
 Usei um assistente de programação com IA do começo ao fim. Ele escreveu a maior parte do código, dos testes e dos rascunhos destes documentos. O que dei a ele foi direção: código simples de explicar, WCAG como requisito das telas, pesquisa de referências antes de fechar o desenho, pelo menos três revisões do código e uma revisão adversarial das telas.

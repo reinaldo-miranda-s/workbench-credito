@@ -5,7 +5,7 @@ Os testes são automatizados e foram executados de verdade. São três conjuntos
 | Conjunto | O que faz | Comando | Última execução |
 |---|---|---|---|
 | Regras | Testa as regras do case sem navegador, contra a carga da planilha | `npm test` | 181 de 181 |
-| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 107 de 107 |
+| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 108 de 108 |
 | Quebras | Quebra uma regra por vez numa cópia do código e confere se algum teste acusa | `npm run test:quebras` | 51 de 51 acusadas |
 
 A saída completa da última execução (07/12/2026) está em [evidencias/testes-automatizados.txt](evidencias/testes-automatizados.txt). As capturas de tela da pasta `evidencias/` são tiradas pelos próprios testes de interface, no momento em que a verificação passa. Nenhuma foi montada à mão.
@@ -49,7 +49,7 @@ Com a data de referência avançando (o controle de simulação da aplicação),
 
 ## Cenários
 
-Os doze primeiros são os seis grupos que o case pede. Do 27 ao 40 são as funções que vieram depois: previsão, conversa com anexos, visão por analista, quadro, documentos na abertura, o que um gerente vê do pedido de outro valor e garantia, parecer ao concluir e central de notificações. Os outros cobrem regras da seção 4 que não estavam na lista e o uso das telas. Onde a evidência é um teste, o nome entre aspas é o que aparece na saída dos testes.
+Os doze primeiros são os seis grupos que o case pede. Do 27 ao 41 são as funções que vieram depois: previsão, conversa com anexos, visão por analista, quadro, documentos na abertura, o que um gerente vê do pedido de outro valor e garantia, parecer ao concluir e central de notificações. Os outros cobrem regras da seção 4 que não estavam na lista e o uso das telas. Onde a evidência é um teste, o nome entre aspas é o que aparece na saída dos testes.
 
 | # | Cenário | Resultado esperado | Resultado observado | Evidência |
 |---|---|---|---|---|
@@ -92,6 +92,7 @@ Os doze primeiros são os seis grupos que o case pede. Do 27 ao 40 são as funç
 | 38 | **Cancelar o pedido:** COM-01 cancela o pedido novo, informando o motivo | O pedido sai da fila e dos abertos, mas continua na lista e no histórico | Sem motivo o envio é recusado. Riscos vê o aviso de cancelamento e não tem formulário de etapa. Os indicadores abertos caem em 1 |
 | 39 | **Pedido cancelado, visto por Riscos:** ficha, conversa encerrada e histórico | O cancelamento aparece como evento, com quem fez e por quê | Selo "Cancelada", "Pedido cancelado por COM-01 (Comercial)" e o evento EVT-016 no histórico |
 | 40 | **SLA de resposta por analista:** Gestão, painel abaixo de "Por analista" | Cada analista com o seu tempo, só com o pedido na mão dele | RIS-01: 3 respondidas em 2 dias, 4 em andamento (3 além da meta), SOL-002 há 8 dias. RIS-02: 3 respondidas, 2 em andamento. Pedir documento fecha a contagem e os dias com o Comercial não entram |
+| 41 | **Quadro, arrastar para Concluída:** SOL-006 solta na coluna Concluída | Concluir pede resultado e parecer, também no quadro | Abre a janela com Concluída marcada, o resultado e o parecer marcados como obrigatórios e o foco no primeiro resultado. Sem parecer é recusado e nada é gravado; com resultado e parecer, o pedido vai para a coluna e o foco volta ao cartão |
 | 33 | **Pedido de outro gerente:** COM-01 escolhe a Empresa Ficticia 01, que tem dois pedidos do COM-02 | Vê a situação, não o conteúdo | "SOL-001 · Em análise · aberto por COM-02 · analista RIS-01", sem botão para abrir. Como COM-02, os mesmos pedidos abrem com descrição, conversa e documentos | teste "ao escolher a empresa, o formulário mostra a situação…" |
 
 ## Os testes acusam quando a regra quebra?

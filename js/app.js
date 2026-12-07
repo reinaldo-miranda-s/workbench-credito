@@ -815,19 +815,27 @@
 
   // ---------- Arrastar no quadro ----------
 
-  // Soltar numa coluna registra a etapa na hora. Aguardando documentos é a exceção:
-  // sem o motivo o Comercial não sabe o que enviar, então abre a janela pedindo o motivo.
+  // Soltar numa coluna registra a etapa na hora, quando a etapa não pede nada. As que pedem
+  // abrem a janela com a etapa já escolhida e os campos obrigatórios à mostra, com o foco no
+  // primeiro: Aguardando documentos pede o que falta; Concluída, o resultado e o parecer.
+  const PRIMEIRO_OBRIGATORIO = { AGUARDANDO_DOCUMENTOS: 'mudanca-motivo', CONCLUIDA: 'decisao-' + D.DECISOES[0] };
+
+  function pedirObrigatorios(id, etapa, erros = {}) {
+    abrirDialogo('mover', id);
+    tela.mudanca = { id, etapa, motivo: '', decisao: '', erros };
+    desenhar();
+    const comErro = document.querySelector('#form-mudanca .campo--erro :is(input, textarea)');
+    focar(comErro ? comErro.id : PRIMEIRO_OBRIGATORIO[etapa]);
+  }
+
   function soltarNaColuna(id, etapa) {
     const s = fotografia().lista.find((x) => x.solicitacao_id === id);
     if (!s || s.etapa === etapa) return;
     const botao = document.getElementById('mover-' + id);
     if (botao) botao.focus(); // é para ele que o foco volta ao fechar a janela
 
-    if (etapa === 'AGUARDANDO_DOCUMENTOS') {
-      abrirDialogo('mover', id);
-      tela.mudanca = { id, etapa, motivo: '', erros: {} };
-      desenhar();
-      focar('mudanca-motivo');
+    if (PRIMEIRO_OBRIGATORIO[etapa]) {
+      pedirObrigatorios(id, etapa);
       return;
     }
 
@@ -835,7 +843,8 @@
     const resultado = D.registrarEtapa({ solicitacao_id: id, etapa, motivo: '', riscos_id: tela.perfilRiscos, anexos: [] },
       { carga, registros, dataReferencia: DATA_DA_BASE });
     if (resultado.erros) {
-      anunciar(Object.values(resultado.erros)[0]);
+      // Regra nova que peça algo e não esteja na lista acima: em vez de só avisar, abre a janela com o erro.
+      pedirObrigatorios(id, etapa, resultado.erros);
       return;
     }
     registros.eventos.push(resultado.evento);
