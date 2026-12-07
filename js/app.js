@@ -52,7 +52,7 @@
   // ---------- Estado da tela ----------
 
   const RASCUNHO_VAZIO = { empresa_id: '', tipo: '', valor: '', garantias: [], descricao: '', prioridade: 'NORMAL', prazo_desejado: '' };
-  const MUDANCA_VAZIA = { id: null, etapa: '', decisao: '', motivo: '', erros: {} };
+  const MUDANCA_VAZIA = { id: null, etapa: '', motivo: '', erros: {} };
   const CONVERSA_VAZIA = { id: null, texto: '', erros: {} };
   // Janelas de corrigir e de cancelar: "id" diz de qual pedido é o que foi digitado.
   const CORRECAO_VAZIA = { id: null };
@@ -303,8 +303,8 @@
   // O formulário de etapa sabe de qual pedido é (data-id). É isso que garante
   // que a mudança vale para o pedido que está na tela, e não para outro.
   function lerMudanca(form) {
-    const campos = lerFormulario(form, { etapa: '', decisao: '', motivo: '' });
-    return { id: form.dataset.id, etapa: campos.etapa, decisao: campos.decisao, motivo: campos.motivo, erros: {} };
+    const campos = lerFormulario(form, { etapa: '', motivo: '' });
+    return { id: form.dataset.id, etapa: campos.etapa, motivo: campos.motivo, erros: {} };
   }
 
   function lerCorrecao(form) {
@@ -441,7 +441,7 @@
     const mudanca = lerMudanca(form);
     const arquivos = arquivosDe(form);
     const dados = {
-      solicitacao_id: mudanca.id, etapa: mudanca.etapa, decisao: mudanca.decisao, motivo: mudanca.motivo,
+      solicitacao_id: mudanca.id, etapa: mudanca.etapa, motivo: mudanca.motivo,
       riscos_id: tela.perfilRiscos, anexos: descrever(arquivos),
     };
     let registros = armazenamento.ler();
@@ -948,12 +948,12 @@
 
   // Soltar numa coluna registra a etapa na hora, quando a etapa não pede nada. As que pedem
   // abrem a janela com a etapa já escolhida e os campos obrigatórios à mostra, com o foco no
-  // primeiro: Aguardando documentos pede o que falta; Concluída, o resultado e o parecer.
-  const PRIMEIRO_OBRIGATORIO = { AGUARDANDO_DOCUMENTOS: 'mudanca-motivo', CONCLUIDA: 'decisao-' + D.DECISOES[0] };
+  // primeiro: Aguardando documentos pede o que falta; Concluída, o resumo e o parecer anexado.
+  const PRIMEIRO_OBRIGATORIO = { AGUARDANDO_DOCUMENTOS: 'mudanca-motivo', CONCLUIDA: 'mudanca-motivo' };
 
   function pedirObrigatorios(id, etapa, erros = {}) {
     abrirDialogo('mover', id);
-    tela.mudanca = { id, etapa, motivo: '', decisao: '', erros };
+    tela.mudanca = { id, etapa, motivo: '', erros };
     desenhar();
     const comErro = document.querySelector('#form-mudanca .campo--erro :is(input, textarea)');
     focar(comErro ? comErro.id : PRIMEIRO_OBRIGATORIO[etapa]);

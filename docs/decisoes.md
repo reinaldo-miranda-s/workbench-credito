@@ -52,9 +52,9 @@ A planilha em `dados/` não é, byte a byte, a que veio com o case. O arquivo or
 
 Os documentos que o formulário sugere e os atalhos de pendência seguem os 5 Cs do crédito (caráter, capacidade, capital, colateral e condições), porque é assim que Riscos pensa. A aplicação não analisa nenhum deles: só garante que o material chegue. Acrescentei valor da operação e garantia proposta, que a planilha não tem; nos pedidos da carga ficam como "Não informado".
 
-## Concluir é decidir, e negado pode voltar
+## Concluir é entregar o parecer
 
-Concluir sem dizer o resultado deixava o Comercial sem saber se foi aprovado. Agora concluir pede o resultado (aprovado, aprovado com ressalvas ou negado) e um parecer escrito, e aceita a análise em anexo. Negado e aprovado com ressalvas podem ser reabertos pelo Comercial anexando documentos novos: o pedido volta para Em análise com o mesmo analista, e o parecer antigo fica no histórico. Aprovado fecha o pedido. Os concluídos da planilha não têm resultado e, por isso, não reabrem. É hipótese minha (pergunta 5).
+Riscos não aprova nem recusa crédito: analisa e emite um parecer, e quem decide é a alçada. Por isso concluir pede o parecer anexado (obrigatório) e um resumo dele, que o Comercial lê no cartão e na conversa. Não existe campo de aprovado ou negado. Concluído com parecer pode ser reaberto pelo Comercial anexando documentos novos, por exemplo quando a alçada pede complemento: o pedido volta para Em análise com o mesmo analista, e o parecer antigo fica no histórico. Os concluídos da planilha não têm parecer e, por isso, não reabrem. Reabrir é hipótese minha (pergunta 5).
 
 ## Notificações sem servidor
 
@@ -80,7 +80,7 @@ Duas escolhas minhas. A meta de 3 dias corridos é hipótese, o case não define
 
 ## O quadro pede o que a etapa exige
 
-No quadro, soltar o cartão numa coluna registrava a etapa na hora. Isso funcionava para Recebida e Em análise, que não pedem nada, e Aguardando documentos já abria uma janela pedindo o motivo. Concluída não: soltar lá dava só um aviso de erro, e a pessoa não tinha onde escrever o resultado e o parecer. Agora toda etapa com campo obrigatório abre a mesma janela do botão Mover, com a etapa já marcada, os campos obrigatórios à mostra e o foco no primeiro. Se uma regra nova passar a exigir algo, a janela abre com o erro, em vez de só avisar.
+No quadro, soltar o cartão numa coluna registrava a etapa na hora. Isso funcionava para Recebida e Em análise, que não pedem nada, e Aguardando documentos já abria uma janela pedindo o motivo. Concluída não: soltar lá dava só um aviso de erro, e a pessoa não tinha onde anexar o parecer. Agora toda etapa com campo obrigatório abre a mesma janela do botão Mover, com a etapa já marcada, os campos obrigatórios à mostra e o foco no primeiro. Se uma regra nova passar a exigir algo, a janela abre com o erro, em vez de só avisar.
 
 ## Entrada com login, contas por área e o backend planejado
 
@@ -110,13 +110,15 @@ Usei um assistente de programação com IA do começo ao fim. Ele escreveu a mai
 
 As revisões foram feitas por instâncias separadas da IA, que não viam a conversa em que o código foi escrito. Cada uma tinha um papel: regras do case, simplicidade do código, acessibilidade (WCAG 2.2) e uso das telas. Revisão de IA sobre código de IA não vale como prova. Por isso as correções de comportamento que saíram delas vieram com teste, e para 28 delas foi conferido que o teste falha quando a correção é desfeita (terceiro exemplo, abaixo).
 
-Três momentos em que a sugestão não passou direto:
+Quatro momentos em que a sugestão não passou direto:
 
 **1. Ajustada: a primeira versão das telas.** A IA entregou a interface com uma camada própria de ligação entre campos e estado (atributos `data-liga` e atualização parcial do DOM). Funcionava, mas não dava para explicar em uma conversa de vinte minutos. Pedi código simples de explicar e a interface foi refeita: formulário nativo do navegador, um objeto de estado e a tela redesenhada inteira a cada mudança. Como foi conferido: os testes de interface foram reescritos antes do código novo, rodaram com 24 de 29 falhando e só passaram com a reescrita.
 
 **2. Rejeitada depois de entrar: duas validações que o case não pede.** A IA pôs no cadastro duas regras por conta própria: recusar prazo anterior à abertura e exigir um tamanho mínimo na descrição. Pareciam cuidado e eram regra inventada. O case diz que o atraso "vale para pedidos da carga e pedidos novos", então um pedido novo pode nascer atrasado, e do cadastro só pede "validar campos essenciais". A revisão de regras apontou a primeira com a frase do case ao lado, e as duas saíram. Hoje o prazo que já passou é aceito e a tela avisa duas vezes: logo que a data é digitada, no quadro da previsão, e na confirmação, que diz que o pedido nasceu em atraso. Como foi conferido: teste de regra, teste de interface e a evidência 15.
 
 **3. Aceita depois de conferir: as regras de etapa e atraso.** A função que decide etapa, atraso e indicadores veio da IA. Antes de aceitar, os valores esperados foram tirados direto da planilha, pedido a pedido ([tabela em evidencias.md](evidencias.md#a-carga-pedido-a-pedido)), e os testes comparam o código com esses valores, não com o que o próprio código devolve. Depois, um script quebra 24 regras de propósito, uma por vez, e confere se algum teste fica vermelho: todas são acusadas (`npm run test:quebras`). A mesma prova foi feita uma vez para a interface, com um script descartável que desfaz 28 correções. Na primeira rodada quatro passaram sem nenhum teste acusar, e três testes (rolagem da fila, busca e alto contraste) foram reescritos. No fim, as 28 foram acusadas.
+
+**4. Corrigida por mim: Riscos não decide.** A primeira versão da conclusão, feita com a IA, pedia um resultado (aprovado, aprovado com ressalvas ou negado). Parecia natural e estava errado: o time de Riscos não aprova nem recusa crédito, ele emite um parecer, e a decisão é da alçada. Tirei o resultado da tela, do evento e do banco, e concluir passou a exigir o parecer anexado. Como foi conferido: testes de regra e de interface reescritos para o novo comportamento, e as quebras "Concluir exige o parecer anexado" e "Concluído sem parecer não pode ser reaberto".
 
 Onde a IA ajudou mais: volume de testes, casos de borda, medição de contraste e de navegação por teclado, e achar defeito em tela que parecia pronta. Onde foi preciso segurar: a tendência a acrescentar camadas, validações e funções que o case não pede.
 

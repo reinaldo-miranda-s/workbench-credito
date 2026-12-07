@@ -130,10 +130,9 @@ func (a *API) registros(w http.ResponseWriter, r *http.Request, _ banco.Usuario)
 }
 
 type pedidoDeEvento struct {
-	Etapa   string  `json:"etapa"`
-	Motivo  string  `json:"motivo"`
-	Acao    *string `json:"acao"`
-	Decisao *string `json:"decisao"`
+	Etapa  string  `json:"etapa"`
+	Motivo string  `json:"motivo"`
+	Acao   *string `json:"acao"`
 }
 
 func (a *API) registrarEvento(w http.ResponseWriter, r *http.Request, u banco.Usuario) {
@@ -142,7 +141,7 @@ func (a *API) registrarEvento(w http.ResponseWriter, r *http.Request, u banco.Us
 		responder(w, http.StatusBadRequest, erro("Corpo inválido."))
 		return
 	}
-	e := banco.Evento{SolicitacaoID: r.PathValue("id"), Etapa: p.Etapa, Motivo: strings.TrimSpace(p.Motivo), Acao: p.Acao, Decisao: p.Decisao}
+	e := banco.Evento{SolicitacaoID: r.PathValue("id"), Etapa: p.Etapa, Motivo: strings.TrimSpace(p.Motivo), Acao: p.Acao}
 
 	// Quem pode o quê. As regras de conteúdo (motivo obrigatório, parecer ao concluir...)
 	// são as de js/dominio.js; o banco repete as principais em CHECK, como última barreira.

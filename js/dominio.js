@@ -49,10 +49,6 @@ var Dominio = (function () {
 
   // Garantia proposta na abertura. "Sem garantia" é uma resposta, não a falta dela.
   const GARANTIAS = ['AVAL', 'RECEBIVEIS_CARTAO', 'DUPLICATAS', 'IMOVEL', 'VEICULOS', 'APLICACAO', 'SEM_GARANTIA'];
-  // Resultado da análise, registrado ao concluir. Negado e aprovado com ressalvas podem ser
-  // reabertos pelo Comercial com documentos novos; aprovado fecha o pedido.
-  const DECISOES = ['APROVADO', 'APROVADO_COM_RESSALVAS', 'NEGADO'];
-  const DECISOES_REABRIVEIS = ['APROVADO_COM_RESSALVAS', 'NEGADO'];
   // O que o Comercial pode corrigir num pedido aberto. Empresa e tipo ficam de fora: mudar
   // um deles é outro pedido, e para isso se cancela e abre de novo.
   const CAMPOS_CORRIGIVEIS = ['valor', 'garantias', 'descricao', 'prioridade', 'prazo_desejado'];
@@ -78,9 +74,6 @@ var Dominio = (function () {
     CAPITAL: 'Capital',
     COLATERAL: 'Colateral',
     CONDICOES: 'Condições',
-    APROVADO: 'Aprovado',
-    APROVADO_COM_RESSALVAS: 'Aprovado com ressalvas',
-    NEGADO: 'Negado',
     AVAL: 'Aval ou fiança dos sócios',
     RECEBIVEIS_CARTAO: 'Recebíveis de cartão',
     DUPLICATAS: 'Duplicatas',
@@ -379,10 +372,15 @@ var Dominio = (function () {
     // Aberta é qualquer etapa diferente de Concluída e Cancelada. Atraso é aberta com prazo
     // anterior à referência; prazo igual não é atraso e prioridade não entra.
     const aberta = etapa !== 'CONCLUIDA' && !cancelamento;
-    // O resultado vale enquanto o pedido está concluído; reaberto, o histórico guarda o parecer antigo.
-    const decisao = etapa === 'CONCLUIDA' && ultimoEvento && DECISOES.includes(ultimoEvento.decisao) ? ultimoEvento.decisao : undefined;
-    const parecer = decisao ? ultimoEvento.motivo : undefined;
-    const reabrivel = DECISOES_REABRIVEIS.includes(decisao);
+    // Riscos não aprova nem nega: conclui com um parecer, que segue para quem tem a alçada.
+    // O parecer é a mensagem que acompanhou a conclusão feita na aplicação; reaberto o pedido,
+    // ele fica no histórico. Concluído com parecer pode ser reaberto pelo Comercial com
+    // documentos novos; os concluídos da planilha não têm parecer e não reabrem.
+    const daConclusao = etapa === 'CONCLUIDA' && ultimoEvento &&
+      mensagens.find((m) => m.evento_id && m.evento_id === ultimoEvento.evento_id);
+    const parecer = daConclusao ? daConclusao.texto : undefined;
+    const parecerAnexos = daConclusao ? (daConclusao.anexos || []).map((a) => a.nome) : [];
+    const reabrivel = Boolean(daConclusao);
     const atrasada = aberta && solicitacao.prazo_desejado < dataReferencia;
 
     // Com quem está o pedido: é o que separa trabalho de Riscos de espera por documento.
@@ -395,7 +393,7 @@ var Dominio = (function () {
       mensagens.find((m) => m.evento_id && m.evento_id === ultimoEvento.evento_id);
 
     return Object.assign({}, solicitacao, {
-      decisao, parecer, reabrivel,
+      parecer, parecerAnexos, reabrivel,
       correcoes,
       passagens,
       cancelada: Boolean(cancelamento),
@@ -773,12 +771,10 @@ var Dominio = (function () {
     else if (dados.etapa === atual.etapa) erros.etapa = 'A solicitação já está em ' + rotulo(atual.etapa) + '.';
     else if (dados.etapa === 'AGUARDANDO_DOCUMENTOS' && !motivo) erros.motivo = 'Diga o que falta. Sem o motivo, o Comercial não sabe o que enviar.';
 
-    // Concluir é dar um resultado e dizer por quê.
+    // Concluir é entregar o parecer: o documento anexado e um resumo para o Comercial.
+    // Riscos não aprova nem nega; quem decide é a alçada, a partir do parecer.
     const concluindo = dados.etapa === 'CONCLUIDA' && !erros.etapa;
-    if (concluindo) {
-      if (!DECISOES.includes(dados.decisao)) erros.decisao = 'Escolha o resultado da análise.';
-      if (!motivo) erros.motivo = 'Escreva o parecer: o que foi analisado e por que esse resultado.';
-    }
+    if (concluindo && !motivo) erros.motivo = 'Resuma o parecer: o que foi analisado e o que Riscos recomenda.';
 
     if (!riscos_id) erros.riscos_id = 'Escolha o perfil de Riscos.';
 
@@ -787,6 +783,7 @@ var Dominio = (function () {
     const anexos = comAnexo ? (dados.anexos || []) : [];
     const erroDoAnexo = erroNosAnexos(anexos);
     if (erroDoAnexo) erros.anexos = erroDoAnexo;
+    else if (concluindo && !anexos.length) erros.anexos = 'Anexe o parecer. É ele que segue para quem tem a alçada de decidir.';
 
     if (Object.keys(erros).length) return { erros };
 
@@ -799,7 +796,6 @@ var Dominio = (function () {
       situacao_evento: 'VIGENTE',
       riscos_id,
     };
-    if (dados.etapa === 'CONCLUIDA') evento.decisao = dados.decisao;
     if (!comAnexo) return { evento };
 
     // A pendência e o parecer também entram na conversa do pedido, para o Comercial ler e responder ali.
@@ -912,7 +908,7 @@ var Dominio = (function () {
         if (e.acao || !e.aplicado || (e.etapa !== 'AGUARDANDO_DOCUMENTOS' && e.etapa !== 'CONCLUIDA')) continue;
         avisos.push({
           id: e.evento_id, data: soData(e.data_evento), solicitacao_id: s.solicitacao_id, autor: e.riscos_id,
-          tipo: e.etapa === 'CONCLUIDA' ? 'CONCLUSAO' : 'PENDENCIA', decisao: e.decisao, texto: e.motivo,
+          tipo: e.etapa === 'CONCLUIDA' ? 'CONCLUSAO' : 'PENDENCIA', texto: e.motivo,
           lida: e.origem === 'carga' || jaLidas.includes(e.evento_id),
         });
       }
@@ -935,7 +931,6 @@ var Dominio = (function () {
     CINCO_CS,
     MOTIVOS_FREQUENTES,
     GARANTIAS,
-    DECISOES,
     CAMPOS_CORRIGIVEIS,
     corrigirSolicitacao,
     cancelarSolicitacao,

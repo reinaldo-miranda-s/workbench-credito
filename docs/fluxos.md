@@ -44,7 +44,7 @@ Ao gravar:
 
 **Responder a uma pendência.** Quando Riscos pede documentos, o pedido fica Aguardando documentos e mostra o texto e os anexos de Riscos. "Enviar documentos" pede ao menos um anexo e devolve o pedido sozinho para Em análise, com o mesmo analista. O tempo esperando conta para o Comercial, não para Riscos.
 
-**Reabrir.** Concluído com ressalvas ou negado, o Comercial pode reabrir anexando documentos. O pedido volta para a análise.
+**Reabrir.** Concluído com parecer, o Comercial pode reabrir anexando documentos, por exemplo quando a alçada pede complemento. O pedido volta para a análise, com o mesmo analista.
 
 **Corrigir.** Só quem abriu, e só com o pedido aberto. A janela traz os campos atuais e pede o motivo. Grava um evento de correção com o valor de antes e o de depois.
 
@@ -58,7 +58,7 @@ Ao gravar:
 
 **Quadro.** Quatro colunas: Recebida, Em análise, Aguardando documentos e Concluída. O cartão se move arrastando ou pelo botão "Mover" (teclado e leitor de tela). Algumas mudanças têm campos obrigatórios, e a janela abre já pedindo o que falta:
 - **Para Aguardando documentos:** o motivo, ou seja, o que falta. Há atalhos com os motivos mais usados, e dá para anexar o documento com o erro encontrado.
-- **Para Concluída:** o resultado (aprovado, aprovado com ressalvas ou negado) e o parecer.
+- **Para Concluída:** o parecer de crédito anexado e um resumo dele para o Comercial. Riscos não aprova nem nega: o parecer segue para quem tem a alçada de decidir.
 - **Pedido cancelado** não muda de etapa, e soltar o cartão na própria coluna não faz nada.
 
 **Conversa.** Cada pedido tem um canal com o Comercial, com anexos, em balões: a foto de quem escreveu fica ao lado, o que a própria pessoa escreveu fica à direita e o da outra área, à esquerda. A mensagem não muda a etapa.

@@ -52,7 +52,7 @@ O passo a passo de cada tela, com o que é pedido e gravado, está em [docs/flux
 
 - **Entrada.** Cada área tem a sua conta e só vê a sua tela, como seria no banco; a conta de teste deixa quem avalia ver os três lados sem trocar de login.
 - **Comercial: abrir completo e saber de quem é a vez.** O problema nasce no pedido incompleto: a abertura já lista os documentos que o tipo costuma pedir e mostra a previsão de resposta. Quando Riscos pede algo, o pedido sobe como "Sua vez", e enviar o documento o devolve sozinho para a análise. Corrigir e cancelar viram eventos, para o histórico não mentir.
-- **Riscos: analisar sem precisar cobrar.** Fila por prazo ou quadro. Cada etapa pede o que exige: pendência sem motivo não sai (o Comercial precisa saber o que mandar), e concluir pede resultado e parecer.
+- **Riscos: analisar sem precisar cobrar.** Fila por prazo ou quadro. Cada etapa pede o que exige: pendência sem motivo não sai (o Comercial precisa saber o que mandar), e concluir pede o parecer anexado, com um resumo: Riscos não aprova nem nega, entrega o parecer para quem tem a alçada.
 - **Conversa: aproximar as áreas.** Comercial e Riscos falam dentro do pedido, em balões com a foto de cada um, e o que uma área faz aparece na hora nas telas das outras (abra três abas com três contas), com um som de aviso. O que hoje se perde em mensagem e planilha fica no pedido, com histórico.
 - **Gestão: separar análise de espera.** O atraso aparece dividido entre Riscos e Comercial. O SLA de cada analista mede só o tempo com o pedido na mão dele: esperar documento não pune ninguém.
 

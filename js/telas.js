@@ -209,12 +209,6 @@ var Telas = (function () {
       </fieldset>`;
   }
 
-  // Resultado da análise, com marca de formato própria: nunca depende só da cor.
-  const MARCA_DO_RESULTADO = { APROVADO: '✓', APROVADO_COM_RESSALVAS: '!', NEGADO: '✕' };
-  function resultado(decisao) {
-    return `<span class="resultado resultado--${decisao.toLowerCase().replace(/_/g, '-')}"><span aria-hidden="true">${MARCA_DO_RESULTADO[decisao]}</span> ${esc(D.rotulo(decisao))}</span>`;
-  }
-
   // Valor e garantia: os pedidos da planilha não trazem esses campos.
   const valorDe = (s) => esc(D.formatarValor(s.valor));
   const garantiasDe = (s) => (Array.isArray(s.garantias) && s.garantias.length
@@ -306,7 +300,7 @@ var Telas = (function () {
 
   const TEXTO_DO_AVISO = {
     PENDENCIA: (n) => `${esc(n.autor)} pediu documentos de ${esc(n.solicitacao_id)}`,
-    CONCLUSAO: (n) => `${esc(n.autor)} concluiu a análise de ${esc(n.solicitacao_id)}`,
+    CONCLUSAO: (n) => `${esc(n.autor)} enviou o parecer de ${esc(n.solicitacao_id)}`,
     MENSAGEM: (n) => `${esc(n.autor)} escreveu sobre ${esc(n.solicitacao_id)}`,
   };
 
@@ -322,8 +316,7 @@ var Telas = (function () {
           <ul class="avisos" role="list">
             ${avisos.map((n) => `
               <li class="aviso${n.lida ? '' : ' aviso--novo'}">
-                <p class="aviso__titulo"><strong>${TEXTO_DO_AVISO[n.tipo](n)}</strong>${n.lida ? '' : ' <span class="sua-vez">Novo</span>'}
-                  ${n.decisao ? resultado(n.decisao) : ''}</p>
+                <p class="aviso__titulo"><strong>${TEXTO_DO_AVISO[n.tipo](n)}</strong>${n.lida ? '' : ' <span class="sua-vez">Novo</span>'}</p>
                 ${n.texto ? '<p class="aviso__texto">' + esc(n.texto) + '</p>' : ''}
                 <p class="apagado">${data(n.data)}</p>
                 <button type="button" class="link" id="aviso-${esc(n.id)}" data-acao="abrir-aviso" data-id="${esc(n.solicitacao_id)}" data-aviso="${esc(n.id)}" aria-haspopup="dialog">Abrir ${esc(n.solicitacao_id)}<span class="so-leitor">, aviso de ${esc(n.id)}</span></button>
@@ -508,9 +501,9 @@ var Telas = (function () {
       andamento = '<strong>Cancelado</strong> por ' + esc(s.cancelamento.comercial_id) + ' em ' + data(s.cancelamento.data) + '.';
       oQueFazer = esc(s.cancelamento.motivo);
     } else {
-      andamento = 'Análise concluída em ' + data(s.desde) + '.' + (s.decisao ? ' Resultado: ' + resultado(s.decisao) + '.' : '');
-      if (s.decisao) oQueFazer = esc(s.responsavel) + ': ' + esc(s.parecer);
-      if (s.reabrivel) oQueFazer += ' Para pedir nova análise, envie os documentos pela conversa: o pedido reabre com o mesmo analista.';
+      andamento = 'Análise concluída em ' + data(s.desde) + '.' + (s.parecer !== undefined ? ' O parecer segue para a alçada de decisão.' : '');
+      if (s.parecer !== undefined) oQueFazer = 'Parecer de ' + esc(s.responsavel) + ': ' + esc(s.parecer);
+      if (s.reabrivel) oQueFazer += ' Se a alçada pedir complemento, envie os documentos pela conversa: o pedido reabre com o mesmo analista.';
     }
     const resposta = s.comQuem === 'RISCOS' ? ' · resposta prevista ' + previsao(s, foto) : '';
     const mensagens = s.mensagens.length ? ' · ' + plural(s.mensagens.length, 'mensagem', 'mensagens') : '';
@@ -618,7 +611,7 @@ var Telas = (function () {
           ${recorte('MEUS', 'Meus', doPerfil.length)}
         </div>
         <p class="apagado">${podeMover
-          ? 'Arraste o cartão para outra coluna ou use Mover. Aguardando documentos e Concluída abrem uma janela com o que é obrigatório: o que falta, ou o resultado e o parecer.'
+          ? 'Arraste o cartão para outra coluna ou use Mover. Aguardando documentos e Concluída abrem uma janela com o que é obrigatório: o que falta, ou o parecer anexado e o resumo dele.'
           : 'Simulação de data: só leitura.'}</p>
       </div>
       <div class="quadro">
@@ -640,7 +633,6 @@ var Telas = (function () {
     return `
       <li class="cartao-quadro${s.atrasada ? ' cartao-quadro--atrasado' : ''}" id="cartao-${id}" data-id="${id}"${podeMover ? ' draggable="true"' : ''}>
         <a class="cartao-quadro__link" id="abrir-${id}" href="${rota(s.solicitacao_id)}" data-acao="abrir-no-quadro" data-id="${id}" aria-haspopup="dialog"><span class="codigo">${id}</span> <strong>${esc(nomeDaEmpresa(s))}</strong></a>
-        ${s.decisao ? '<span class="cartao-quadro__base">' + resultado(s.decisao) + '</span>' : ''}
         ${typeof s.valor === 'number' ? '<span class="cartao-quadro__base">' + valorDe(s) + '</span>' : ''}
         <span class="cartao-quadro__base">${esc(s.responsavel || 'Sem analista')} · prazo ${prazo(s)}</span>
         ${s.comQuem === 'RISCOS' ? '<span class="cartao-quadro__base">resposta ' + previsao(s, foto) + '</span>' : ''}
@@ -732,8 +724,7 @@ var Telas = (function () {
         <div><dt>Com quem está</dt><dd>${esc(comQuemEsta(s))}</dd></div>
         <div><dt>Na etapa</dt><dd>${tempoNaEtapa(s)}</dd></div>
         ${s.correcoes ? '<div><dt>Correções</dt><dd>' + plural(s.correcoes, 'vez', 'vezes') + ', no histórico abaixo</dd></div>' : ''}
-        ${s.decisao ? `<div><dt>Resultado da análise</dt><dd>${resultado(s.decisao)}</dd></div>
-        <div class="ficha__larga"><dt>Parecer de ${esc(s.responsavel)}</dt><dd>${esc(s.parecer)}</dd></div>` : ''}
+        ${s.parecer !== undefined ? `<div class="ficha__larga"><dt>Parecer de ${esc(s.responsavel)}</dt><dd>${esc(s.parecer)}${s.parecerAnexos.length ? ' <span class="apagado">(anexo: ' + esc(s.parecerAnexos.join(', ')) + ', na conversa)</span>' : ''}</dd></div>` : ''}
         <div class="ficha__larga"><dt>Outros pedidos da empresa</dt><dd>${outros.length
           ? outros.map((o) => '<a href="' + rota(o.solicitacao_id) + '">' + esc(o.solicitacao_id) + '</a> (' + esc(D.rotulo(o.etapa)) + ')').join(', ')
           : 'Nenhum'}</dd></div>
@@ -745,7 +736,7 @@ var Telas = (function () {
     if (foto.simulando) return bloqueioPorSimulacao(foto);
 
     // O que foi digitado, e o erro do último envio, só valem para o pedido em que aconteceram.
-    const mudanca = tela.mudanca.id === s.solicitacao_id ? tela.mudanca : { etapa: '', motivo: '', decisao: '', erros: {} };
+    const mudanca = tela.mudanca.id === s.solicitacao_id ? tela.mudanca : { etapa: '', motivo: '', erros: {} };
     const erros = mudanca.erros;
     const concluindo = mudanca.etapa === 'CONCLUIDA';
     const pedeMotivo = mudanca.etapa === 'AGUARDANDO_DOCUMENTOS' || concluindo;
@@ -761,16 +752,14 @@ var Telas = (function () {
 
         ${grupoDeOpcoes('etapa', 'Nova etapa', outrasEtapas, mudanca.etapa, erros.etapa, dicaDaEtapa)}
 
-        ${concluindo ? grupoDeOpcoes('decisao', 'Resultado da análise <span class="marca-campo">(obrigatório)</span>', D.DECISOES, mudanca.decisao, erros.decisao) : ''}
-
         <div class="campo${erros.motivo ? ' campo--erro' : ''}">
           <label for="mudanca-motivo">${concluindo
-            ? 'Parecer <span class="marca-campo">(obrigatório)</span>'
+            ? 'Resumo do parecer <span class="marca-campo">(obrigatório)</span>'
             : pedeMotivo
               ? 'O que falta? <span class="marca-campo">(obrigatório)</span>'
               : 'Observação <span class="marca-campo">(opcional)</span>'}</label>
           ${pedeMotivo && !concluindo ? '<p class="dica" id="dica-motivo">O pedido passa para ' + esc(s.comercial_id) + ', que lê este texto na tela do Comercial.</p>' : ''}
-          ${concluindo ? '<p class="dica" id="dica-motivo">O que foi analisado e por que esse resultado. ' + esc(s.comercial_id) + ' lê este texto.</p>' : ''}
+          ${concluindo ? '<p class="dica" id="dica-motivo">O que foi analisado e o que Riscos recomenda. Riscos não aprova nem nega: quem decide é a alçada. ' + esc(s.comercial_id) + ' lê este texto.</p>' : ''}
           ${erroDoCampo(erros.motivo, 'motivo')}
           <textarea id="mudanca-motivo" name="motivo" rows="${concluindo ? 4 : 2}" maxlength="${concluindo ? 1000 : 300}"${pedeMotivo ? ' required' : ''}${invalido(erros.motivo)}${descritoPor(pedeMotivo && 'dica-motivo', erros.motivo && 'erro-motivo')}>${esc(mudanca.motivo)}</textarea>
           ${pedeMotivo && !concluindo ? `
@@ -779,9 +768,9 @@ var Telas = (function () {
             </div>` : ''}
         </div>
 
-        ${pedeMotivo ? campoDeAnexos('mudanca-anexos', concluindo ? 'Anexar a análise' : 'Anexar o que você achou',
-          concluindo ? 'Por exemplo, o parecer de crédito em PDF. Vai junto com o parecer para a conversa do pedido.'
-            : 'Por exemplo, o balanço com os erros marcados. Vai junto com o motivo para a conversa do pedido.', erros.anexos) : ''}
+        ${pedeMotivo ? campoDeAnexos('mudanca-anexos', concluindo ? 'Parecer de crédito' : 'Anexar o que você achou',
+          concluindo ? 'O documento do parecer, que segue para a alçada. Vai junto com o resumo para a conversa do pedido.'
+            : 'Por exemplo, o balanço com os erros marcados. Vai junto com o motivo para a conversa do pedido.', erros.anexos, concluindo) : ''}
 
         <div class="envio">
           <button type="submit" class="botao botao--principal" id="registrar">Registrar mudança</button>
@@ -791,13 +780,13 @@ var Telas = (function () {
 
   // Campo de arquivo, igual no formulário de etapa e na conversa. O navegador não deixa
   // devolver o arquivo escolhido depois de redesenhar, então o erro diz o que escolher de novo.
-  function campoDeAnexos(id, rotulo, dica, erro) {
+  function campoDeAnexos(id, rotulo, dica, erro, obrigatorio = false) {
     return `
       <div class="campo${erro ? ' campo--erro' : ''}">
-        <label for="${id}">${rotulo} <span class="marca-campo">(opcional)</span></label>
+        <label for="${id}">${rotulo} <span class="marca-campo">(${obrigatorio ? 'obrigatório' : 'opcional'})</span></label>
         <p class="dica" id="dica-${id}">${dica} PDF, PNG ou JPG, até 1 MB cada.</p>
         ${erroDoCampo(erro, id)}
-        ${entradaDeArquivo(id, invalido(erro) + descritoPor('dica-' + id, erro && 'erro-' + id))}
+        ${entradaDeArquivo(id, (obrigatorio ? ' required' : '') + invalido(erro) + descritoPor('dica-' + id, erro && 'erro-' + id))}
       </div>`;
   }
 
@@ -926,7 +915,6 @@ var Telas = (function () {
           <span class="historico__quando">${data(e.data_evento)}</span>
           <span class="historico__oque">
             ${e.acao ? seloDaAcao(e) : selo(e.etapa)}
-            ${e.decisao && e.aplicado ? resultado(e.decisao) : ''}
             ${e === defineAEtapa ? etapaAtual : ''}
             ${e.motivo ? '<span class="historico__motivo">' + esc(e.motivo) + '</span>' : ''}
             ${e.acao === 'CORRECAO' ? mudancasDaCorrecao(e) : ''}
@@ -1078,7 +1066,7 @@ var Telas = (function () {
       <tr${s.atrasada ? ' class="atrasada"' : ''}>
         <th scope="row"><button type="button" class="link codigo" id="ver-${esc(s.solicitacao_id)}" data-acao="ver" data-id="${esc(s.solicitacao_id)}" aria-haspopup="dialog">${esc(s.solicitacao_id)}</button></th>
         <td>${esc(nomeDaEmpresa(s))}</td>
-        <td>${selo(s.etapa)}${s.decisao ? '<div class="resultado-na-tabela">' + resultado(s.decisao) + '</div>' : ''}</td>
+        <td>${selo(s.etapa)}</td>
         <td>${esc(comQuemEsta(s))}</td>
         <td>${esc(s.responsavel || '')}</td>
         <td>${tempoNaEtapa(s)}</td>

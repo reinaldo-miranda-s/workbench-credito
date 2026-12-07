@@ -109,19 +109,19 @@ const QUEBRAS = [
     para: "if (true) {",
   },
   {
-    regra: 'Concluir exige o resultado da análise',
-    de: "if (!DECISOES.includes(dados.decisao)) erros.decisao",
-    para: "if (false) erros.decisao",
+    regra: 'Concluir exige o parecer anexado',
+    de: "else if (concluindo && !anexos.length) erros.anexos",
+    para: "else if (false) erros.anexos",
   },
   {
-    regra: 'Concluir exige o parecer escrito',
-    de: "if (!motivo) erros.motivo = 'Escreva o parecer",
-    para: "if (false) erros.motivo = 'Escreva o parecer",
+    regra: 'Concluir exige o resumo do parecer',
+    de: "if (concluindo && !motivo) erros.motivo",
+    para: "if (false) erros.motivo",
   },
   {
-    regra: 'Pedido aprovado não pode ser reaberto',
-    de: "const DECISOES_REABRIVEIS = ['APROVADO_COM_RESSALVAS', 'NEGADO'];",
-    para: "const DECISOES_REABRIVEIS = ['APROVADO', 'APROVADO_COM_RESSALVAS', 'NEGADO'];",
+    regra: 'Concluído sem parecer não pode ser reaberto',
+    de: "const reabrivel = Boolean(daConclusao);",
+    para: "const reabrivel = etapa === 'CONCLUIDA';",
   },
   {
     regra: 'Aviso que veio da carga nasce lido',

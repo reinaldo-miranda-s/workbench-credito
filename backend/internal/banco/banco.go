@@ -105,7 +105,6 @@ type Evento struct {
 	RiscosID       string  `json:"riscos_id"`
 	ComercialID    *string `json:"comercial_id,omitempty"`
 	Acao           *string `json:"acao,omitempty"`
-	Decisao        *string `json:"decisao,omitempty"`
 }
 
 func (b *Banco) Solicitacoes(ctx context.Context) ([]Solicitacao, error) {
@@ -133,7 +132,7 @@ func (b *Banco) Solicitacoes(ctx context.Context) ([]Solicitacao, error) {
 func (b *Banco) Eventos(ctx context.Context) ([]Evento, error) {
 	linhas, err := b.db.QueryContext(ctx, `
 		SELECT evento_id, solicitacao_id, to_char(data_evento, 'YYYY-MM-DD"T"HH24:MI'), etapa, motivo,
-		       situacao_evento, riscos_id, comercial_id, acao, decisao
+		       situacao_evento, riscos_id, comercial_id, acao
 		  FROM eventos ORDER BY data_evento, evento_id`)
 	if err != nil {
 		return nil, err
@@ -143,7 +142,7 @@ func (b *Banco) Eventos(ctx context.Context) ([]Evento, error) {
 	for linhas.Next() {
 		var e Evento
 		if err := linhas.Scan(&e.EventoID, &e.SolicitacaoID, &e.DataEvento, &e.Etapa, &e.Motivo,
-			&e.SituacaoEvento, &e.RiscosID, &e.ComercialID, &e.Acao, &e.Decisao); err != nil {
+			&e.SituacaoEvento, &e.RiscosID, &e.ComercialID, &e.Acao); err != nil {
 			return nil, err
 		}
 		lista = append(lista, e)
@@ -166,9 +165,9 @@ func (b *Banco) RegistrarEvento(ctx context.Context, e Evento, criadoPor string)
 	}
 	id := fmt.Sprintf("EVT-%03d", proximo)
 	_, err = tx.ExecContext(ctx, `
-		INSERT INTO eventos (evento_id, solicitacao_id, data_evento, etapa, motivo, riscos_id, comercial_id, acao, decisao, criado_por)
-		VALUES ($1, $2, current_date, $3, $4, $5, $6, $7, $8, $9)`,
-		id, e.SolicitacaoID, e.Etapa, e.Motivo, e.RiscosID, e.ComercialID, e.Acao, e.Decisao, criadoPor)
+		INSERT INTO eventos (evento_id, solicitacao_id, data_evento, etapa, motivo, riscos_id, comercial_id, acao, criado_por)
+		VALUES ($1, $2, current_date, $3, $4, $5, $6, $7, $8)`,
+		id, e.SolicitacaoID, e.Etapa, e.Motivo, e.RiscosID, e.ComercialID, e.Acao, criadoPor)
 	if err != nil {
 		return "", err
 	}

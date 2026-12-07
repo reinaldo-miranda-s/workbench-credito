@@ -34,7 +34,6 @@ Uma ferramenta automática encontra só uma parte dos problemas. O que depende d
 | 2.1.1 Teclado e 2.1.2 Sem armadilha | Tudo é link, botão ou campo nativo do navegador. As janelas usam `<dialog>`: o foco fica dentro, Esc fecha |
 | 2.3.3 Animação a partir de interações (AAA, além do pedido) | O movimento é curto e só marca o que mudou: janela e lista que abrem, tela que troca, botão que afunda no clique. Com "reduzir movimento" ligado no sistema, nada se mexe. O axe mede o contraste depois que a animação termina |
 | 1.4.1 Pedido cancelado e correção | O selo "Cancelada" tem o nome e uma marca em X, que nenhuma etapa tem. A correção no histórico mostra o campo, o valor de antes e o de depois em texto, e lê "passou para" no lugar da seta |
-| 1.4.1 Resultado da análise | Aprovado, aprovado com ressalvas e negado vêm com o nome e uma marca de formato (✓, !, ✕), além da cor |
 | 4.1.3 Mensagens de status (notificações) | O botão de notificações diz no nome quantas não lidas há, e "Marcar todas como lidas" avisa o leitor de tela |
 | 2.4.1 Ignorar blocos | "Ir para o conteúdo" é o primeiro item da página |
 | 2.4.2 Título da página | O título muda com a tela: "Riscos · Workbench de Crédito Atacado" |

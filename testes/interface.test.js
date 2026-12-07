@@ -124,8 +124,8 @@ async function enviarPedido(page, pedido = PEDIDO) {
 async function mudarEtapa(page, id, etapa, motivo) {
   await irPara(page, '#/riscos/' + id);
   await page.getByRole('radio', { name: etapa }).check();
-  // Concluir exige resultado e parecer; quem só quer o pedido concluído recebe estes.
-  if (etapa === 'Concluída') await page.getByRole('radio', { name: 'Aprovado', exact: true }).check();
+  // Concluir exige o parecer anexado e o resumo; quem só quer o pedido concluído recebe estes.
+  if (etapa === 'Concluída') await page.getByLabel(/^Parecer de crédito/).setInputFiles(arquivo('parecer.pdf'));
   if (motivo || etapa === 'Concluída') await page.locator('#mudanca-motivo').fill(motivo || 'Análise concluída.');
   await page.getByRole('button', { name: 'Registrar mudança' }).click();
 }
@@ -748,11 +748,11 @@ describe('Ajustes da revisão', () => {
 });
 
 describe('Parecer ao concluir, reabertura e notificações', () => {
-  async function concluirComo(page, resultado, parecer = 'Endividamento acima do limite da política.') {
+  async function concluir(page, parecer = 'Endividamento acima do limite da política.') {
     await irPara(page, '#/riscos/SOL-001');
     await page.getByRole('radio', { name: 'Concluída' }).check();
-    await page.getByRole('radio', { name: resultado, exact: true }).check();
     await page.locator('#mudanca-motivo').fill(parecer);
+    await page.getByLabel(/^Parecer de crédito/).setInputFiles(arquivo('parecer-credito.pdf'));
     await page.getByRole('button', { name: 'Registrar mudança' }).click();
   }
   const cartaoDe = (page, codigo) => page.locator('.cartao', { has: page.locator('.codigo', { hasText: codigo }) });
@@ -761,35 +761,35 @@ describe('Parecer ao concluir, reabertura e notificações', () => {
     await page.getByLabel('Perfil simulado').selectOption('COM-02');
   };
 
-  test('concluir pede resultado e parecer, e aceita a análise em anexo', async () => {
+  test('concluir pede o parecer anexado e o resumo, sem aprovar nem negar', async () => {
     const page = await abrir('#/riscos/SOL-001');
     await page.getByRole('radio', { name: 'Concluída' }).check();
-    assert.equal(await page.locator('#decisao-APROVADO, #decisao-APROVADO_COM_RESSALVAS, #decisao-NEGADO').count(), 3);
+    assert.equal(await page.getByRole('radio', { name: /Aprovado|Negado/ }).count(), 0, 'Riscos não aprova nem nega');
+    assert.equal(await page.getByLabel(/^Parecer de crédito \(obrigatório\)/).count(), 1);
     await page.getByRole('button', { name: 'Registrar mudança' }).click();
     assert.deepEqual(await page.locator('#form-mudanca .erro').allInnerTexts(), [
-      'Escolha o resultado da análise.',
-      'Escreva o parecer: o que foi analisado e por que esse resultado.',
+      'Resuma o parecer: o que foi analisado e o que Riscos recomenda.',
+      'Anexe o parecer. É ele que segue para quem tem a alçada de decidir.',
     ]);
 
-    await page.getByRole('radio', { name: 'Negado', exact: true }).check();
     await page.locator('#mudanca-motivo').fill('Endividamento acima do limite da política.');
-    await page.getByLabel(/^Anexar a análise/).setInputFiles(arquivo('parecer-credito.pdf'));
+    await page.getByLabel(/^Parecer de crédito/).setInputFiles(arquivo('parecer-credito.pdf'));
     await page.getByRole('button', { name: 'Registrar mudança' }).click();
     await page.locator('#feito').waitFor();
     const ficha = await texto(page.locator('.ficha'));
-    assert.match(ficha, /Resultado da análise ✕ Negado/);
-    assert.match(ficha, /Parecer de RIS-01 Endividamento acima do limite da política\./);
+    assert.doesNotMatch(ficha, /Resultado|Aprovado|Negado/);
+    assert.match(ficha, /Parecer de RIS-01 Endividamento acima do limite da política\. \(anexo: parecer-credito\.pdf, na conversa\)/);
     assert.match(await texto(page.locator('.mensagens li').first()), /registrou o parecer.*parecer-credito\.pdf/);
     await captura(page, '35-parecer-da-analise');
   });
 
-  test('o Comercial vê o resultado e reabre o pedido negado com documentos novos', async () => {
+  test('o Comercial lê o parecer e reabre o pedido com documentos novos', async () => {
     const page = await abrir('#/riscos/SOL-001');
-    await concluirComo(page, 'Negado');
+    await concluir(page);
     await comoCom02(page);
     const antes = await texto(cartaoDe(page, 'SOL-001'));
-    assert.match(antes, /Resultado: ✕ Negado/);
-    assert.match(antes, /RIS-01: Endividamento acima do limite da política\./);
+    assert.match(antes, /O parecer segue para a alçada de decisão\./);
+    assert.match(antes, /Parecer de RIS-01: Endividamento acima do limite da política\./);
     await cartaoDe(page, 'SOL-001').getByRole('button', { name: /^Reabrir com documentos/ }).click();
     await page.getByLabel(/^Anexos/).setInputFiles(arquivo('balanco-novo.pdf'));
     await page.getByRole('button', { name: 'Enviar documentos e reabrir a análise' }).click();
@@ -797,17 +797,16 @@ describe('Parecer ao concluir, reabertura e notificações', () => {
     await page.keyboard.press('Escape');
     const depois = await texto(cartaoDe(page, 'SOL-001'));
     assert.match(depois, /Em análise/);
-    assert.doesNotMatch(depois, /Resultado/);
+    assert.doesNotMatch(depois, /Parecer de RIS-01/);
     await irPara(page, '#/riscos/SOL-001');
     assert.match(await texto(page.locator('.historico')), /Pedido reaberto pelo Comercial: balanco-novo\.pdf/);
   });
 
-  test('pedido aprovado não tem botão de reabrir', async () => {
-    const page = await abrir('#/riscos/SOL-001');
-    await concluirComo(page, 'Aprovado', 'Dentro da política.');
+  test('pedido concluído na planilha, sem parecer, não tem botão de reabrir', async () => {
+    const page = await abrir('#/comercial');
     await comoCom02(page);
-    const cartao = cartaoDe(page, 'SOL-001');
-    assert.match(await texto(cartao), /Resultado: ✓ Aprovado/);
+    const cartao = cartaoDe(page, 'SOL-004');
+    assert.match(await texto(cartao), /Análise concluída/);
     assert.equal(await cartao.getByRole('button', { name: /^Reabrir/ }).count(), 0);
   });
 
@@ -1356,29 +1355,31 @@ describe('Quadro de Riscos', () => {
     assert.equal(await focoEm(page), 'mover-SOL-002', 'o foco volta para o cartão, já na coluna nova');
   });
 
-  test('arrastar para Concluída abre a janela com o resultado e o parecer para preencher', async () => {
+  test('arrastar para Concluída abre a janela com o parecer para anexar e resumir', async () => {
     const page = await abrir('#/riscos');
     await page.getByRole('button', { name: 'Quadro' }).click();
     await page.locator('#cartao-SOL-006').dragTo(coluna(page, 'CONCLUIDA'));
-    assert.equal(await janelaAberta(page), true, 'concluir pede resultado e parecer: não registra direto');
+    assert.equal(await janelaAberta(page), true, 'concluir pede o parecer: não registra direto');
     assert.equal(await page.getByRole('radio', { name: 'Concluída' }).isChecked(), true);
-    assert.equal(await page.getByRole('group', { name: /Resultado da análise/ }).count(), 1, 'o resultado aparece para escolher');
-    assert.match(await texto(page.locator('label[for="mudanca-motivo"]')), /Parecer \(obrigatório\)/);
-    await focoChegaEm(page, 'decisao-' + 'APROVADO');
+    assert.match(await texto(page.locator('label[for="mudanca-motivo"]')), /Resumo do parecer \(obrigatório\)/);
+    assert.match(await texto(page.locator('label[for="mudanca-anexos"]')), /Parecer de crédito \(obrigatório\)/);
+    await focoChegaEm(page, 'mudanca-motivo');
     assert.equal(await gravado(page), null, 'nada foi gravado ainda');
 
     await page.getByRole('button', { name: 'Registrar mudança' }).click();
-    assert.equal(await texto(page.locator('#erro-motivo')), 'Escreva o parecer: o que foi analisado e por que esse resultado.');
+    assert.equal(await texto(page.locator('#erro-motivo')), 'Resuma o parecer: o que foi analisado e o que Riscos recomenda.');
+    assert.equal(await texto(page.locator('#erro-mudanca-anexos')), 'Anexe o parecer. É ele que segue para quem tem a alçada de decidir.');
     assert.equal(await gravado(page), null);
 
-    await page.getByRole('radio', { name: 'Aprovado com ressalvas' }).check();
-    await page.locator('#mudanca-motivo').fill('Capacidade de pagamento ok, garantia abaixo do pedido.');
+    await page.locator('#mudanca-motivo').fill('Capacidade de pagamento ok, garantia abaixo do pedido. Recomendo com reforço de garantia.');
+    await page.getByLabel(/^Parecer de crédito/).setInputFiles(arquivo('parecer-sol-006.pdf'));
     await captura(page, '41-quadro-concluir-pede-parecer');
     await page.getByRole('button', { name: 'Registrar mudança' }).click();
-    assert.equal(await janelaAberta(page), false);
+    // O anexo é lido antes de gravar: a janela fecha logo depois.
+    await page.waitForFunction(() => !document.querySelector('#dialogo').open);
     assert.ok((await codigosDa(page, 'CONCLUIDA')).includes('SOL-006'));
     const evento = (await gravado(page)).eventos[0];
-    assert.deepEqual([evento.etapa, evento.decisao], ['CONCLUIDA', 'APROVADO_COM_RESSALVAS']);
+    assert.deepEqual([evento.etapa, evento.decisao], ['CONCLUIDA', undefined]);
     assert.equal(await focoEm(page), 'mover-SOL-006');
   });
 
@@ -1390,9 +1391,10 @@ describe('Quadro de Riscos', () => {
     assert.equal(await janelaAberta(page), true);
     assert.equal(await texto(page.locator('#titulo-dialogo')), 'Mover SOL-006');
     await page.getByRole('radio', { name: 'Concluída' }).check();
-    await page.getByRole('radio', { name: 'Aprovado', exact: true }).check();
     await page.locator('#mudanca-motivo').fill('Análise concluída.');
+    await page.getByLabel(/^Parecer de crédito/).setInputFiles(arquivo('parecer.pdf'));
     await page.getByRole('button', { name: 'Registrar mudança' }).click();
+    await page.waitForFunction(() => !document.querySelector('#dialogo').open);
     assert.ok((await codigosDa(page, 'CONCLUIDA')).includes('SOL-006'));
     assert.equal(await focoEm(page), 'mover-SOL-006');
   });

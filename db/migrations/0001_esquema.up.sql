@@ -76,7 +76,6 @@ CREATE INDEX solicitacoes_por_empresa ON solicitacoes (empresa_id);
 CREATE TYPE etapa AS ENUM ('RECEBIDA', 'EM_ANALISE', 'AGUARDANDO_DOCUMENTOS', 'CONCLUIDA');
 CREATE TYPE situacao_evento AS ENUM ('VIGENTE', 'CANCELADO');
 CREATE TYPE acao_evento AS ENUM ('CORRECAO', 'CANCELAMENTO');
-CREATE TYPE decisao AS ENUM ('APROVADO', 'APROVADO_COM_RESSALVAS', 'NEGADO');
 
 CREATE TABLE eventos (
   evento_id       text PRIMARY KEY CHECK (evento_id ~ '^EVT-[0-9]{3,}$'),
@@ -88,14 +87,14 @@ CREATE TABLE eventos (
   riscos_id       text NOT NULL DEFAULT '',
   comercial_id    text,                        -- quem corrigiu ou cancelou
   acao            acao_evento,                 -- nulo: mudança de etapa
-  decisao         decisao,                     -- só ao concluir
   correcao        jsonb,                       -- {campo: {de, para}}, só em CORRECAO
   origem          text NOT NULL DEFAULT 'APLICACAO' CHECK (origem IN ('CARGA', 'APLICACAO')),
   criado_por      uuid REFERENCES usuarios,
   criado_em       timestamptz NOT NULL DEFAULT now(),
   -- As mesmas regras de js/dominio.js, repetidas aqui como última barreira.
   CHECK (etapa <> 'AGUARDANDO_DOCUMENTOS' OR acao IS NOT NULL OR motivo <> ''),
-  CHECK (decisao IS NULL OR (etapa = 'CONCLUIDA' AND motivo <> '')),
+  -- Riscos não aprova nem nega: conclui com o parecer (o anexo vai na mensagem ligada ao evento).
+  CHECK (etapa <> 'CONCLUIDA' OR acao IS NOT NULL OR origem = 'CARGA' OR motivo <> ''),
   CHECK (acao IS NULL OR (comercial_id IS NOT NULL AND motivo <> '')),
   CHECK ((acao = 'CORRECAO') = (correcao IS NOT NULL))
 );
