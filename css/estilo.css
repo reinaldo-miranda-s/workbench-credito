@@ -126,7 +126,7 @@ main:focus { outline: none; }
 .topo { background: var(--topo); border-bottom: 1px solid var(--linha); }
 .topo__dentro {
   max-width: 1240px; margin: 0 auto; padding: 0 24px;
-  display: flex; align-items: center; gap: 8px 28px; min-height: 52px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 8px 20px; min-height: 52px; flex-wrap: wrap;
 }
 .marca { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.015em; }
 .marca { display: flex; align-items: center; gap: 14px; }
@@ -135,6 +135,7 @@ main:focus { outline: none; }
 .marca__nome span { font-weight: 400; color: var(--tinta-2); }
 
 .areas { display: flex; gap: 4px; align-self: stretch; }
+.areas a[hidden] { display: none; } /* conta de uma área só */
 .areas a {
   display: flex; align-items: center; padding: 0 12px; min-height: 44px;
   color: var(--tinta-2); text-decoration: none; font-weight: 500;
@@ -144,6 +145,32 @@ main:focus { outline: none; }
 .areas a[aria-current="page"] { color: var(--tinta); font-weight: 600; border-bottom-color: var(--tinta); }
 
 .topo__direita { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* Usuário conectado: avatar, e-mail, perfil em uso e o botão de sair. */
+.usuario { display: flex; align-items: center; gap: 8px; margin: 0 4px 0 0; font-size: var(--miudo); color: var(--tinta-2); }
+.usuario:empty { display: none; }
+.usuario__quem { display: grid; line-height: 1.25; }
+.usuario__quem strong { color: var(--tinta); font-size: var(--pequeno); font-weight: 600; }
+.usuario__sair { font-size: var(--pequeno); margin-left: 2px; }
+
+/* Sem sessão, só a tela de entrada. */
+.sem-sessao .topo, .sem-sessao #tela, .sem-sessao .rodape { display: none; }
+.entrada { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
+.entrada[hidden] { display: none; }
+.entrada__cartao {
+  width: min(100%, 400px); background: var(--superficie); border-radius: var(--raio-cartao);
+  box-shadow: var(--sombra); padding: 32px 28px; display: grid; gap: 12px;
+}
+.entrada__logo { height: 24px; width: auto; }
+.entrada h1 { font-size: 1.5rem; margin: 8px 0 0; letter-spacing: -0.02em; }
+.entrada h1 span { font-weight: 400; color: var(--tinta-2); }
+.entrada form { display: grid; gap: 14px; margin-top: 4px; }
+.entrada .botao--principal { justify-self: start; }
+.entrada__nota { font-size: var(--miudo); color: var(--tinta-2); margin: 4px 0 0; }
+.usuario__avatar {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--acao); color: #fff; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.02em;
+}
 
 .relogio {
   background: var(--campo); border: 1px solid transparent; border-radius: var(--pilula);
@@ -201,7 +228,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 32px 24px 8px; }
 .campo > label, .campo > legend, .rotulo { display: block; font-size: var(--pequeno); font-weight: 600; margin-bottom: 6px; }
 
 /* Campo preenchido, sem contorno. A borda transparente só aparece no alto contraste do sistema. */
-select, textarea, input[type="date"], input[type="search"] {
+select, textarea, input[type="date"], input[type="search"], input[type="email"], input[type="password"] {
   width: 100%; background: var(--campo); color: var(--tinta);
   border: 1px solid transparent; border-radius: var(--raio);
   padding: 9px 12px; line-height: 1.45;
@@ -253,7 +280,7 @@ input[type="search"]::-webkit-search-cancel-button {
 
 /* Erro: mensagem em texto e campo contornado. A cor só reforça. */
 .campo--erro .opcoes { box-shadow: 0 0 0 2px var(--atraso); }
-.campo--erro select, .campo--erro textarea, .campo--erro input[type="date"] { border: 2px solid var(--atraso); background: var(--atraso-fundo); }
+.campo--erro select, .campo--erro textarea, .campo--erro input[type="date"], .campo--erro input[type="email"], .campo--erro input[type="password"] { border: 2px solid var(--atraso); background: var(--atraso-fundo); }
 .erro { color: var(--atraso); font-size: var(--pequeno); font-weight: 600; margin-bottom: 6px; }
 
 .resumo-de-erros { background: var(--atraso-fundo); border-radius: var(--raio); padding: 12px 14px; margin-bottom: 18px; }
@@ -707,7 +734,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
   .coluna { min-height: 0; }
 }
 
-.rodape { max-width: 1240px; margin: 0 auto; padding: 20px 24px 32px; color: var(--tinta-2); font-size: var(--miudo); }
+.rodape { max-width: 1240px; margin: 0 auto; padding: 20px 24px 32px; color: var(--tinta-2); font-size: var(--miudo); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 
 /* ---------- Telas estreitas e zoom alto ---------- */
 
@@ -787,7 +814,7 @@ dialog[open]::backdrop { animation: fundo-entra 0.3s ease-out; }
    o foco, para uma coisa não se confundir com a outra. */
 @media (forced-colors: active) {
   /* Campos e botões preenchidos perdem o fundo aqui: a borda volta a desenhar o contorno. */
-  select, textarea, input[type="date"], input[type="search"], .botao, .relogio, .filtro, .atalho, .opcoes, .analista, .vistas, .vista, .coluna, .cartao-quadro, .arquivo__botao, .caixa, .moeda input { border-color: ButtonText; }
+  select, textarea, input[type="date"], input[type="search"], input[type="email"], input[type="password"], .botao, .relogio, .filtro, .atalho, .opcoes, .analista, .vistas, .vista, .coluna, .cartao-quadro, .arquivo__botao, .caixa, .moeda input { border-color: ButtonText; }
   .analista[aria-pressed="true"] { border: 3px solid Highlight; margin: -2px; }
   /* A borda transparente passaria a aparecer em todos; na cor do fundo ela continua invisível.
      No menu ela deixa de avançar 1 px sobre a linha do topo, que senão ficaria interrompida. */

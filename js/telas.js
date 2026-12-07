@@ -158,7 +158,9 @@ var Telas = (function () {
       </button></li>`).join('') + '</ul>';
   }
 
-  function seletorDePerfil(id, opcoes, atual) {
+  function seletorDePerfil(id, opcoes, atual, fixo) {
+    // Conta de um perfil só: mostra qual é, sem lista para trocar.
+    if (fixo) return `<p class="perfil" id="${id}">Perfil <strong>${esc(atual)}</strong></p>`;
     return `
       <label class="perfil" for="${id}">Perfil simulado
         <select id="${id}">
@@ -275,7 +277,7 @@ var Telas = (function () {
         <div class="cabecalho__direita">
           <button type="button" class="botao botao--aviso" id="abrir-notificacoes" data-acao="abrir-notificacoes" aria-haspopup="dialog">Notificações${naoLidas
             ? ` <span class="contagem contagem--aviso" aria-hidden="true">${naoLidas}</span><span class="so-leitor">, ${plural(naoLidas, 'não lida', 'não lidas')}</span>` : ''}</button>
-          ${seletorDePerfil('perfil-comercial', foto.carga.perfis.comercial, tela.perfilComercial)}
+          ${seletorDePerfil('perfil-comercial', foto.carga.perfis.comercial, tela.perfilComercial, foto.areaFixa)}
         </div>
       </div>
       ${esperando.length ? `
@@ -484,7 +486,7 @@ var Telas = (function () {
         </dl>
         <div class="acoes">
           <button type="button" class="botao botao--principal" id="novo-pedido" data-acao="novo-pedido">Abrir outra solicitação</button>
-          <a class="botao" id="ver-na-fila" href="${rota(s.solicitacao_id)}">Ver na fila de Riscos</a>
+          ${foto.areaFixa ? '' : `<a class="botao" id="ver-na-fila" href="${rota(s.solicitacao_id)}">Ver na fila de Riscos</a>`}
         </div>
       </div>`;
   }
@@ -569,7 +571,7 @@ var Telas = (function () {
         <h1 id="titulo-da-tela" tabindex="-1">Riscos</h1>
         <div class="cabecalho__direita">
           ${seletorDeVista(tela)}
-          ${seletorDePerfil('perfil-riscos', foto.carga.perfis.riscos, tela.perfilRiscos)}
+          ${seletorDePerfil('perfil-riscos', foto.carga.perfis.riscos, tela.perfilRiscos, foto.areaFixa)}
         </div>
       </div>`;
 
@@ -1083,8 +1085,47 @@ var Telas = (function () {
   // ---------- Topo: data e avisos ----------
 
   // Texto do botão da data de referência.
+  // Quem está usando a tela. Não há login de verdade (o case pede sem senha e sem servidor):
+  // o usuário é o perfil escolhido na área. A Gestão tem um perfil só.
+  const GESTOR = 'GES-01';
+  const PAPEL = { comercial: 'Comercial', riscos: 'Riscos', gestao: 'Gestão' };
+
+  function usuarioLogado(tela, sessao) {
+    if (!sessao) return '';
+    const id = sessao.perfil || (tela.area === 'comercial' ? tela.perfilComercial : tela.area === 'riscos' ? tela.perfilRiscos : GESTOR);
+    const iniciais = sessao.email.slice(0, 2).toUpperCase();
+    return `<span class="usuario__avatar" aria-hidden="true">${esc(iniciais)}</span>
+      <span class="usuario__quem"><span class="so-leitor">Conectado como </span><strong>${esc(sessao.email)}</strong>
+        <span class="usuario__papel">${esc(id)} · ${PAPEL[tela.area]}</span></span>
+      <button type="button" class="link usuario__sair" id="sair" data-acao="sair">Sair</button>`;
+  }
+
+  // Tela de entrada. Os erros seguem o padrão dos formulários: resumo no topo e cada um no seu campo.
+  function entrada(estado) {
+    const erros = estado.erros || {};
+    const campo = (id, nome, rotulo, tipo, autocomplete, valor) => `
+      <div class="campo${erros[nome] ? ' campo--erro' : ''}">
+        <label for="${id}">${rotulo}</label>
+        ${erroDoCampo(erros[nome], nome)}
+        <input id="${id}" name="${nome}" type="${tipo}" autocomplete="${autocomplete}" required${valor !== undefined ? ' value="' + esc(valor) + '"' : ''}${invalido(erros[nome])}${erros[nome] ? ' aria-describedby="erro-' + nome + '"' : ''}>
+      </div>`;
+    return `
+      <div class="entrada__cartao">
+        <img class="entrada__logo" src="assets/santander.svg" alt="Santander" width="136" height="24">
+        <h1 id="titulo-entrada" tabindex="-1">Workbench de Crédito <span>Atacado</span></h1>
+        <p class="apagado">Entre com seu e-mail e senha.</p>
+        <form id="form-entrada" aria-labelledby="titulo-entrada" novalidate>
+          ${erros.acesso ? '<p class="erro erro--resumo" id="erro-acesso" role="alert" tabindex="-1">' + esc(erros.acesso) + '</p>' : ''}
+          ${campo('entrada-email', 'email', 'E-mail', 'email', 'username', estado.email || '')}
+          ${campo('entrada-senha', 'senha', 'Senha', 'password', 'current-password')}
+          <button type="submit" class="botao botao--principal" id="entrar"${estado.conferindo ? ' aria-disabled="true"' : ''}>${estado.conferindo ? 'Conferindo…' : 'Entrar'}</button>
+        </form>
+        <p class="entrada__nota">Demonstração: a senha é conferida no navegador, por hash, e nunca fica escrita no código. Em produção quem confere é o servidor.</p>
+      </div>`;
+  }
+
   function relogio(foto) {
-    return (foto.simulando ? 'Simulando ' : 'Data de referência ') + '<strong>' + data(foto.referencia) + '</strong>';
+    return (foto.simulando ? 'Simulando ' : 'Referência ') + '<strong>' + data(foto.referencia) + '</strong>';
   }
 
   function faixaDeSimulacao(foto) {
@@ -1343,7 +1384,7 @@ var Telas = (function () {
         ${conversa(s, foto, tela, quem)}
         ${historico(s)}
         <div class="acoes">
-          <a class="botao" id="abrir-em-riscos" href="${rota(s.solicitacao_id)}">Abrir em Riscos</a>
+          ${foto.areaFixa ? '' : `<a class="botao" id="abrir-em-riscos" href="${rota(s.solicitacao_id)}">Abrir em Riscos</a>`}
           <button type="button" class="botao botao--discreto" id="fechar-dialogo" data-acao="fechar-dialogo">Fechar</button>
         </div>
       </div>`;
@@ -1360,6 +1401,8 @@ var Telas = (function () {
     descricaoDoTipo: (tipo) => DESCRICAO_DO_TIPO[tipo] || '',
     gestao,
     relogio,
+    usuarioLogado,
+    entrada,
     faixaDeSimulacao,
     avisoDeArmazenamento,
     dialogos: { data: dialogoDeData, dados: dialogoDeDados, consulta: dialogoDeConsulta, notificacoes: dialogoDeNotificacoes, mover: dialogoDeMover, pedido: dialogoDoPedido, corrigir: dialogoDeCorrecao, cancelar: dialogoDeCancelamento },

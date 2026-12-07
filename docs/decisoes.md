@@ -82,6 +82,22 @@ Duas escolhas minhas. A meta de 3 dias corridos é hipótese, o case não define
 
 No quadro, soltar o cartão numa coluna registrava a etapa na hora. Isso funcionava para Recebida e Em análise, que não pedem nada, e Aguardando documentos já abria uma janela pedindo o motivo. Concluída não: soltar lá dava só um aviso de erro, e a pessoa não tinha onde escrever o resultado e o parecer. Agora toda etapa com campo obrigatório abre a mesma janela do botão Mover, com a etapa já marcada, os campos obrigatórios à mostra e o foco no primeiro. Se uma regra nova passar a exigir algo, a janela abre com o erro, em vez de só avisar.
 
+## Entrada com login, contas por área e o backend planejado
+
+Pedi que cada tela mostrasse quem está conectado, com login e senha, e que cada área tivesse a sua conta, presa na própria tela. Sem servidor, a senha teria de ser conferida no navegador, e eu não queria a senha nem a lista de e-mails escrita no código. A saída foi guardar só o hash PBKDF2-SHA256 de "e-mail + senha", com 210.000 iterações: a conta é achada pelo hash. Quem lê o código vê seis hashes e nenhum e-mail. Isso continua sendo demonstração, não proteção. Quem abre o navegador pode mexer na sessão, e por isso o README diz que, em produção, quem confere é o servidor.
+
+A sessão fica no armazenamento da aba (`sessionStorage`), não no do navegador. Assim dá para ter três abas com três contas ao mesmo tempo, e os dados continuam no `localStorage`, que avisa as outras abas quando muda. Foi o que deixou a demonstração das três áreas em paralelo sem nenhum servidor.
+
+Para não ficar só na promessa, deixei pronto o caminho para o banco. As migrations do PostgreSQL foram aplicadas e conferidas num banco de verdade: carga, gatilhos que recusam alterar evento e CHECKs. O backend em Go eu escrevi como plano executável, mas não compilei, porque não tinha o Go instalado. Prefiro dizer isso a dizer que funciona. O que ele já resolve no desenho:
+- HTTPS obrigatório;
+- cookie de sessão que o JavaScript não lê;
+- só o hash do token no banco;
+- anexos cifrados com AES-256-GCM;
+- consulta parametrizada;
+- banco só por conexão cifrada.
+
+As contas e a senha `teste` aparecem no README porque são de demonstração e foram pedidas assim. Não são credenciais de nada real.
+
 ## Uso de IA
 
 Usei um assistente de programação com IA do começo ao fim. Ele escreveu a maior parte do código, dos testes e dos rascunhos destes documentos. O que dei a ele foi direção: código simples de explicar, WCAG como requisito das telas, pesquisa de referências antes de fechar o desenho, pelo menos três revisões do código e uma revisão adversarial das telas.

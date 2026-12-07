@@ -26,6 +26,29 @@
   }
   const armazenamento = Armazenamento.criar(localStorageDoNavegador);
 
+  // Sessão da aba. Sem ela, só a tela de entrada aparece.
+  let armazemDaSessao = null;
+  try {
+    armazemDaSessao = window.sessionStorage;
+  } catch (erro) {
+    // Sem acesso: a sessão fica só em memória e acaba ao recarregar.
+  }
+  const sessaoEmMemoria = new Map();
+  const armazemSessao = armazemDaSessao || {
+    getItem: (k) => (sessaoEmMemoria.has(k) ? sessaoEmMemoria.get(k) : null),
+    setItem: (k, v) => sessaoEmMemoria.set(k, v),
+    removeItem: (k) => sessaoEmMemoria.delete(k),
+  };
+  let sessao = Acesso.lerSessao(armazemSessao);
+
+  // A conta de uma área usa sempre o próprio perfil; a escolha não é gravada nas preferências,
+  // que são do navegador inteiro e valem para as outras abas.
+  function aplicarSessao() {
+    if (!sessao || !sessao.area) return;
+    if (sessao.area === 'comercial') tela.perfilComercial = sessao.perfil;
+    if (sessao.area === 'riscos') tela.perfilRiscos = sessao.perfil;
+  }
+
   // ---------- Estado da tela ----------
 
   const RASCUNHO_VAZIO = { empresa_id: '', tipo: '', valor: '', garantias: [], descricao: '', prioridade: 'NORMAL', prazo_desejado: '' };
@@ -82,6 +105,7 @@
       dataDaBase: DATA_DA_BASE,
       referencia,
       simulando: tela.dataSimulada !== null,
+      areaFixa: sessao && sessao.area, // conta de uma área só: sem atalhos para as outras
     };
   }
 
@@ -137,10 +161,12 @@
 
     for (const area of AREAS) {
       const link = document.getElementById('area-' + area);
+      link.hidden = Boolean(sessao && sessao.area && sessao.area !== area);
       if (area === tela.area) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
     elRelogio.innerHTML = Telas.relogio(foto);
+    document.getElementById('usuario-logado').innerHTML = Telas.usuarioLogado(tela, sessao);
     elRelogio.classList.toggle('relogio--simulando', foto.simulando);
     document.getElementById('faixa-de-simulacao').innerHTML = Telas.faixaDeSimulacao(foto);
 
@@ -530,10 +556,58 @@
       : 'De volta à data da base, ' + D.formatarData(DATA_DA_BASE) + '.');
   }
 
+  // ---------- Entrada e saída ----------
+
+  const elEntrada = document.getElementById('entrada');
+  let estadoDaEntrada = {};
+
+  function mostrarEntrada(estado = {}, foco = 'entrada-email') {
+    estadoDaEntrada = estado;
+    document.body.classList.add('sem-sessao');
+    elEntrada.hidden = false;
+    elEntrada.innerHTML = Telas.entrada(estado);
+    document.title = 'Entrar · Workbench de Crédito Atacado';
+    focar(foco);
+  }
+
+  async function entrar(form) {
+    if (estadoDaEntrada.conferindo) return;
+    const email = form.elements.email.value;
+    const senha = form.elements.senha.value;
+    mostrarEntrada({ email, conferindo: true }, null);
+    const resultado = await Acesso.entrar(email, senha);
+    if (resultado.erros) {
+      const e = resultado.erros;
+      mostrarEntrada({ email, erros: e }, e.acesso ? 'entrada-senha' : e.email ? 'entrada-email' : 'entrada-senha');
+      if (e.acesso) anunciar(e.acesso);
+      return;
+    }
+    sessao = resultado.sessao;
+    Acesso.gravarSessao(armazemSessao, sessao);
+    aplicarSessao();
+    lerEndereco();
+    estadoDaEntrada = {};
+    elEntrada.hidden = true;
+    elEntrada.innerHTML = '';
+    document.body.classList.remove('sem-sessao');
+    desenhar();
+    focar('titulo-da-tela');
+    anunciar('Conectado como ' + sessao.email + '.');
+  }
+
+  function sair() {
+    Acesso.sair(armazemSessao);
+    sessao = null;
+    fecharDialogo();
+    mostrarEntrada();
+    anunciar('Você saiu.');
+  }
+
   document.addEventListener('submit', (evento) => {
     evento.preventDefault();
     const form = evento.target;
-    if (form.id === 'form-pedido') enviarPedido(form);
+    if (form.id === 'form-entrada') entrar(form);
+    else if (form.id === 'form-pedido') enviarPedido(form);
     else if (form.id === 'form-mudanca') registrarMudanca(form);
     else if (form.id === 'form-conversa') enviarMensagem(form, evento.submitter);
     else if (form.id === 'form-correcao') registrarCorrecao(form);
@@ -574,6 +648,7 @@
     'abrir-dados': () => abrirDialogo('dados'),
     'ver': (el) => abrirDialogo('consulta', el.dataset.id),
     'abrir-notificacoes': () => abrirDialogo('notificacoes'),
+    'sair': () => sair(),
     'corrigir': (el) => {
       tela.correcao = CORRECAO_VAZIA;
       abrirDialogo('corrigir', el.dataset.id);
@@ -889,6 +964,12 @@
     const [area, codigo] = location.hash.replace(/^#\/?/, '').split('/');
     tela.area = AREAS.includes(area) ? area : 'comercial';
     tela.selecionada = null;
+    // Conta de uma área só: qualquer outro endereço volta para a área dela.
+    if (sessao && sessao.area && tela.area !== sessao.area) {
+      tela.area = sessao.area;
+      history.replaceState(null, '', '#/' + sessao.area);
+      return;
+    }
     if (tela.area === 'riscos' && codigo) {
       tela.vistaRiscos = 'fila'; // o pedido aberto aparece na fila, ao lado do detalhe
       try {
@@ -926,6 +1007,8 @@
   });
 
   aplicarTema();
+  aplicarSessao();
   lerEndereco();
-  desenhar();
+  if (sessao) desenhar();
+  else mostrarEntrada();
 })();

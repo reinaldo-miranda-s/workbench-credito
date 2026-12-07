@@ -1,12 +1,12 @@
 # Workbench de Crédito Atacado
 
-Case do Risk Transformation Office. A aplicação liga três momentos de um pedido de crédito: o Comercial abre, Riscos acompanha e a Gestão enxerga. Os dados são fictícios, não há servidor nem login.
+Case do Risk Transformation Office. A aplicação liga três momentos de um pedido de crédito: o Comercial abre, Riscos acompanha e a Gestão enxerga. Os dados são fictícios. O front roda sozinho no navegador; o mesmo repositório já traz o banco e o backend da próxima etapa.
 
-**Aplicação:** [reinaldo-miranda-s.github.io/workbench-credito](https://reinaldo-miranda-s.github.io/workbench-credito/) · [Evidências de teste](docs/evidencias.md) · [Decisões e uso de IA](docs/decisoes.md) · [Acessibilidade](docs/acessibilidade.md) · [Referências e revisão das telas](docs/benchmark.md)
+**Aplicação:** [reinaldo-miranda-s.github.io/workbench-credito](https://reinaldo-miranda-s.github.io/workbench-credito/) · [Fluxos em detalhe](docs/fluxos.md) · [Evidências de teste](docs/evidencias.md) · [Decisões e uso de IA](docs/decisoes.md) · [Acessibilidade](docs/acessibilidade.md) · [Referências e revisão das telas](docs/benchmark.md)
 
 ## Como executar
 
-Use o link acima ou abra o `index.html`: não há instalação nem build. Os testes rodam com o Node 24:
+Use o link acima ou abra o `index.html`: não há instalação nem build. Entre com `teste@teste.com.br` (vê as três áreas) ou com uma conta de área, presa na própria tela: `comercial1`, `comercial2`, `riscos1`, `riscos2` e `gestao1`, todas `@teste.com.br`. A senha é `teste`: contas só de demonstração, guardadas apenas em hash. Três abas com três contas mostram o pedido andando entre as áreas. Os testes rodam com o Node 24:
 
 ```
 npm test                  regras do case, sem instalar nada
@@ -33,41 +33,34 @@ O pedido chega a Riscos por mensagem e planilha, quase sempre incompleto. O anal
 - **Ordem dos eventos:** vale a data. Na carga, data com hora, e o maior `evento_id` só no empate exato. O evento criado na aplicação tem só o dia: no mesmo dia vem depois dos da carga, e entre eles vale a ordem de registro.
 - **Aguardando documentos** é a vez do Comercial; por isso o atraso aparece dividido. Quando ele anexa o que faltava, o pedido volta sozinho para Em análise, com o mesmo analista.
 - **Distribuição e previsão:** o pedido novo vai para o analista com menos pedidos com Riscos. A previsão é (pedidos na frente + 1) × o tempo médio dos concluídos da base. **SLA:** meta de 3 dias (minha), só com o pedido na mão do analista.
-- **Documentos por tipo**, agrupados pelos 5 Cs do crédito, são hipótese (pergunta 4): na abertura, aviso e não exigência. **Valor e garantia** são campos meus; na carga ficam "Não informado". **Prazo que já passou** é aceito, e o pedido nasce em atraso.
+- **Documentos por tipo**, agrupados pelos 5 Cs do crédito, são hipótese (pergunta 4): na abertura, aviso e não exigência. **Valor e garantia** são campos meus. **Prazo vencido** é aceito, e o pedido nasce em atraso.
 
 ## Fluxo
 
-- **Comercial** abre o pedido com valor e garantia proposta e pode anexar os documentos que o tipo costuma pedir. Vê os outros pedidos da empresa (os de outro gerente, só etapa e analista) e a previsão de resposta. A pendência traz o texto e os anexos de Riscos, e "Enviar documentos" devolve o pedido para a análise. Pode corrigir ou cancelar o pedido aberto: cada um é um evento no histórico, com o de antes e o de depois. Uma central de notificações junta o que Riscos fez nos pedidos dele.
-- **Riscos** abre na fila do analista do perfil, por prazo, ou no quadro de quatro colunas (arrastar ou Mover). Aguardando documentos pede motivo e aceita anexar o erro encontrado. Concluir pede resultado (aprovado, com ressalvas ou negado) e parecer; com ressalvas ou negado, o Comercial reabre anexando documentos. Cada pedido tem conversa com anexos. O histórico marca o evento que define a etapa e mantém os que não valeram, com a razão.
-- **Gestão** vê abertas, aguardando documentos e em atraso, cada número filtrando a lista que conta, a carga e o SLA de cada analista.
+O passo a passo de cada tela está em [docs/fluxos.md](docs/fluxos.md).
 
-## Arquitetura e armazenamento
+- **Comercial** abre o pedido (com os documentos que o tipo costuma pedir), vê a previsão de resposta, responde à pendência anexando o que falta, corrige ou cancela o próprio pedido aberto e acompanha tudo numa central de notificações.
+- **Riscos** trabalha na fila ou no quadro de quatro colunas. Pedir documentos exige o motivo; concluir exige resultado e parecer. Cada pedido tem conversa com anexos e histórico com a razão de cada evento.
+- **Gestão** vê abertas, aguardando documentos e em atraso (cada número filtra a lista), a carga e o SLA de cada analista.
 
-| Arquivo | Papel |
-|---|---|
-| `js/carga.js` | Cópia fiel da planilha, gerada por `ferramentas/converter_base.py` |
-| `js/dominio.js` | As regras do case: calculam etapa, atraso e indicadores |
-| `js/armazenamento.js` | Lê e grava no navegador o que foi criado na aplicação |
-| `js/telas.js` | O que aparece: recebe a situação pronta e devolve o HTML |
-| `js/app.js` | O que acontece: cliques, formulários, foco e troca de tela |
+## Arquitetura
 
-Etapa, atraso e indicadores não são gravados: são calculados dos eventos e da data de referência.
+HTML, CSS e JavaScript sem framework e sem build: abre com dois cliques e publica em qualquer lugar. Descartei React com Vite: para três telas, só traria build e dependências. `js/carga.js` é a planilha convertida por `ferramentas/converter_base.py`; `dominio.js` tem as regras do case; `armazenamento.js` grava no navegador o que foi criado; `telas.js` monta o HTML; `app.js` cuida de cliques, formulários e foco; `acesso.js` confere a entrada. Etapa, atraso e indicadores não são gravados, e sim calculados dos eventos. As telas seguem a WCAG 2.2, A e AA, nos temas claro e escuro.
 
-## Escolhas
+## Banco, backend e segurança
 
-- **HTML, CSS e JavaScript sem framework e sem build.** Abre com dois cliques e publica em qualquer hospedagem. Descartei React com Vite: para três telas, só traria build e dependências.
-- **WCAG 2.2, A e AA, nos temas claro e escuro.** O que foi e o que não foi verificado está em documento próprio.
+O projeto é um repositório único para front, backend e banco, e já está endereçado para ser hospedado num PostgreSQL. O backend é a próxima etapa: está escrito, mas não foi compilado nem testado aqui ([backend/README.md](backend/README.md)).
 
-## Limitações e o que ficou de fora
+- **`db/migrations`:** esquema e carga inicial prontos para aplicar, conferidos num PostgreSQL 16. Eventos, mensagens e anexos não aceitam alteração nem exclusão, e as regras principais se repetem em CHECK.
+- **`backend/`:** a API planejada em Go, que serve também o front no mesmo endereço. Confere a senha por hash, guarda a sessão em cookie seguro e aplica quem pode registrar o quê.
+- **Tráfego seguro:** os dados circulam só cifrados. Navegador e servidor falam HTTPS (TLS 1.2+, HSTS), servidor e banco usam conexão cifrada, e os anexos são gravados com AES-256-GCM. Nenhum segredo fica no repositório.
 
-- Não há servidor: cada navegador tem a sua base, o perfil é só uma escolha na tela, e duas abas gravando juntas podem perder um registro.
-- Os anexos ficam no navegador: PDF, PNG ou JPG de até 1 MB, e o total é o espaço do `localStorage`.
-- Nada é apagado nem sobrescrito: corrigir e cancelar são eventos novos, e só o Comercial que abriu o pedido os faz, com o pedido aberto. A simulação de data só avança e é só leitura. Atraso e SLA contam dias corridos.
+## Limitações e o que mudaria
+
+- Sem o servidor, cada navegador tem a sua base, o login é conferido no próprio navegador (demonstração, não proteção) e duas abas gravando juntas podem perder um registro.
+- Os anexos (PDF, PNG ou JPG de até 1 MB) dividem o espaço do `localStorage`. A simulação de data só avança e é só leitura. Atraso e SLA contam dias corridos.
 - Os testes de interface rodam só em Chromium, e não testei com leitor de tela.
-
-## Em ambiente corporativo
-
-O que mudaria: identidade e permissão por perfil; base central com auditoria e edição simultânea; empresas vindas do sistema de origem; anexos em repositório com regra de guarda; sigilo bancário; prazo em dias úteis; aviso por e-mail (hoje só a central de notificações); teste com tecnologia assistiva.
+- **Em ambiente corporativo**, além do backend: SSO, empresas vindas do sistema de origem, regra de guarda dos anexos, sigilo bancário, prazo em dias úteis, aviso por e-mail e teste com tecnologia assistiva.
 
 ## Tempo gasto
 

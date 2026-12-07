@@ -53,10 +53,18 @@ afterEach(async () => {
 
 // ---------- Apoio ----------
 
-async function abrir(rota = '#/comercial', emContexto = contexto) {
+// Quase todo teste começa já conectado: a sessão é posta na aba antes de a página carregar.
+// Os testes da entrada abrem sem ela.
+async function abrir(rota = '#/comercial', emContexto = contexto, { conectado = true } = {}) {
   const page = await emContexto.newPage();
   page.setDefaultTimeout(5000);
   page.on('pageerror', (erro) => errosDaPagina.push(erro.message));
+  if (conectado) {
+    // true: a conta que vê as três áreas. Um objeto: a sessão de uma conta de área só.
+    const sessao = conectado === true ? { email: 'teste@teste.com.br', area: null, perfil: null } : conectado;
+    await page.addInitScript((s) => sessionStorage.setItem('workbench-credito:sessao',
+      JSON.stringify(Object.assign({ desde: '2026-12-01T09:00:00.000Z' }, s))), sessao);
+  }
   await page.goto(APP + rota);
   return page;
 }
@@ -849,6 +857,104 @@ describe('Parecer ao concluir, reabertura e notificações', () => {
   });
 });
 
+describe('Entrada com e-mail e senha', () => {
+  test('sem sessão só aparece a entrada; e-mail ou senha errados não dizem qual dos dois errou', async () => {
+    const page = await abrir('#/gestao', contexto, { conectado: false });
+    assert.equal(await page.locator('#entrada').isVisible(), true);
+    assert.equal(await page.locator('.topo').isVisible(), false, 'o cabeçalho e as telas ficam escondidos');
+    assert.equal(await page.locator('#tela').isVisible(), false);
+    assert.equal(await focoEm(page), 'entrada-email');
+
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    assert.equal(await texto(page.locator('#erro-email')), 'Informe o e-mail.');
+    assert.equal(await texto(page.locator('#erro-senha')), 'Informe a senha.');
+
+    await page.getByLabel('E-mail').fill('teste@teste.com.br');
+    await page.getByLabel('Senha').fill('errada');
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    await page.locator('#erro-acesso').waitFor();
+    assert.equal(await texto(page.locator('#erro-acesso')), 'E-mail ou senha não conferem.');
+    assert.equal(await page.getByLabel('E-mail').inputValue(), 'teste@teste.com.br', 'o e-mail digitado continua lá');
+    assert.equal(await page.getByLabel('Senha').inputValue(), '', 'a senha não');
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('workbench-credito:sessao')), null);
+    await captura(page, '42-entrada-com-erro');
+  });
+
+  test('com o login de teste entra na tela pedida, mostra quem está conectado em cada área e sai', async () => {
+    const page = await abrir('#/gestao', contexto, { conectado: false });
+    await page.getByLabel('E-mail').fill('Teste@Teste.com.br');
+    await page.getByLabel('Senha').fill('teste');
+    await page.keyboard.press('Enter');
+    await focoChegaEm(page, 'titulo-da-tela');
+    assert.equal(await texto(page.locator('#titulo-da-tela')), 'Gestão');
+    assert.equal(await texto(page.locator('#usuario-logado')), 'TE Conectado como teste@teste.com.br GES-01 · Gestão Sair');
+    assert.equal(await texto(page.locator('#anuncio')), 'Conectado como teste@teste.com.br.');
+
+    await irPara(page, '#/riscos');
+    assert.match(await texto(page.locator('#usuario-logado')), /teste@teste\.com\.br RIS-01 · Riscos/);
+    await irPara(page, '#/comercial');
+    await page.getByLabel('Perfil simulado').selectOption('COM-02');
+    assert.match(await texto(page.locator('#usuario-logado')), /teste@teste\.com\.br COM-02 · Comercial/);
+    await page.locator('.topo').screenshot({ path: path.join(EVIDENCIAS, '43-usuario-conectado.png') });
+
+    // Recarregar mantém a sessão da aba.
+    await page.reload();
+    assert.equal(await page.locator('#entrada').isVisible(), false);
+
+    await page.getByRole('button', { name: 'Sair' }).click();
+    assert.equal(await page.locator('#entrada').isVisible(), true);
+    assert.equal(await focoEm(page), 'entrada-email');
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('workbench-credito:sessao')), null);
+  });
+
+  test('cada conta de área entra só na sua tela, com o próprio perfil e sem lista para trocar', async () => {
+    const page = await abrir('#/gestao', contexto, { conectado: false });
+    await page.getByLabel('E-mail').fill('riscos2@teste.com.br');
+    await page.getByLabel('Senha').fill('teste');
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    await focoChegaEm(page, 'titulo-da-tela');
+    assert.equal(await texto(page.locator('#titulo-da-tela')), 'Riscos', 'pediu Gestão, mas a conta é de Riscos');
+    assert.equal(page.url().endsWith('#/riscos'), true);
+    assert.deepEqual(await page.locator('.areas a:visible').allInnerTexts(), ['Riscos']);
+    assert.equal(await texto(page.locator('#perfil-riscos')), 'Perfil RIS-02');
+    assert.equal(await page.locator('select#perfil-riscos').count(), 0);
+    assert.match(await texto(page.locator('#usuario-logado')), /riscos2@teste\.com\.br RIS-02 · Riscos/);
+
+    await irPara(page, '#/comercial');
+    assert.equal(await texto(page.locator('#titulo-da-tela')), 'Riscos', 'o endereço de outra área volta para a dela');
+  });
+
+  test('três abas, três contas: o que o Comercial e Riscos fazem aparece nas outras abas na hora', async () => {
+    const comercial = await abrir('#/comercial', contexto, { conectado: { email: 'comercial1@teste.com.br', area: 'comercial', perfil: 'COM-01' } });
+    const riscos = await abrir('#/riscos', contexto, { conectado: { email: 'riscos2@teste.com.br', area: 'riscos', perfil: 'RIS-02' } });
+    const gestao = await abrir('#/gestao', contexto, { conectado: { email: 'gestao1@teste.com.br', area: 'gestao', perfil: 'GES-01' } });
+    const antes = await indicadores(gestao);
+
+    // O Comercial abre o pedido; a distribuição manda para RIS-02, que tem menos pedidos com Riscos.
+    await enviarPedido(comercial);
+    assert.equal(await comercial.locator('#ver-na-fila').count(), 0, 'sem atalho para a tela de Riscos');
+    await riscos.locator('#item-SOL-013').waitFor();
+    await gestao.waitForFunction((n) => Number(document.querySelector('#indicador-ABERTAS .indicador__valor').textContent) === n, antes.abertas + 1);
+
+    // Riscos pede documento; o Comercial vê que é a vez dele, sem recarregar.
+    await mudarEtapa(riscos, 'SOL-013', 'Aguardando documentos', 'Balancete de outubro');
+    await comercial.locator('.cartao--sua-vez', { hasText: 'SOL-013' }).waitFor();
+    await gestao.waitForFunction((n) => Number(document.querySelector('#indicador-AGUARDANDO_DOCUMENTOS .indicador__valor').textContent) === n,
+      antes.aguardandoDocumentos + 1);
+    await comercial.bringToFront();
+    await captura(comercial, '44-tres-abas-comercial-ve-a-pendencia');
+  });
+
+  test('a senha não está no código servido ao navegador', async () => {
+    const page = await abrir('#/comercial', contexto, { conectado: false });
+    const codigo = await page.evaluate(async () => (await Promise.all(
+      [...document.scripts].filter((s) => s.src).map((s) => fetch(s.src).then((r) => r.text()).catch(() => '')))).join('\n'));
+    // file:// não deixa ler os scripts com fetch; nesse caso confere o objeto carregado.
+    const alvo = codigo || await page.evaluate(() => Object.values(Acesso).map(String).join('\n'));
+    assert.equal(alvo.includes('teste@teste'), false);
+  });
+});
+
 describe('Corrigir e cancelar o pedido', () => {
   const cartaoDe = (page, codigo) => page.locator('.cartao', { has: page.locator('.codigo', { hasText: codigo }) });
   const comNovoPedido = async () => {
@@ -1350,7 +1456,7 @@ describe('Tratamento da carga', () => {
     assert.equal(await texto(page.locator('#erro-data')), 'Escolha um dia a partir de 01/12/2026. A simulação só anda para frente.');
     assert.equal(await page.locator('#data-simulada').inputValue(), '2026-11-20');
     assert.equal(await focoEm(page), 'data-simulada');
-    assert.match(await texto(page.locator('#relogio')), /Data de referência 01\/12\/2026/, 'a data não mudou');
+    assert.match(await texto(page.locator('#relogio')), /Referência 01\/12\/2026/, 'a data não mudou');
   });
 
   test('último evento vigente define a etapa: SOL-001 está Em análise pelo EVT-015', async () => {
@@ -1603,6 +1709,25 @@ describe('Acessibilidade', () => {
 
   test('axe-core não encontra violação em nenhuma tela, estado de erro ou diálogo (tema claro)', async () => {
     await percorrerComAxe(await abrir());
+  });
+
+  test('axe-core não encontra violação na tela de entrada, vazia e com erro, nos dois temas', async () => {
+    const escuro = await navegador.newContext({ ...JANELA, colorScheme: 'dark' });
+    try {
+      for (const ctx of [contexto, escuro]) {
+        const page = await abrir('#/comercial', ctx, { conectado: false });
+        assert.deepEqual(await violacoes(page), [], 'entrada vazia');
+        await page.getByRole('button', { name: 'Entrar' }).click();
+        assert.deepEqual(await violacoes(page), [], 'entrada com campos faltando');
+        await page.getByLabel('E-mail').fill('teste@teste.com.br');
+        await page.getByLabel('Senha').fill('errada');
+        await page.getByRole('button', { name: 'Entrar' }).click();
+        await page.locator('#erro-acesso').waitFor();
+        assert.deepEqual(await violacoes(page), [], 'entrada com acesso negado');
+      }
+    } finally {
+      await escuro.close();
+    }
   });
 
   test('axe-core não encontra violação em nenhuma tela, estado de erro ou diálogo (tema escuro)', async () => {
