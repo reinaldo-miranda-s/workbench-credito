@@ -66,6 +66,12 @@ Faltava o resto do ciclo: um pedido aberto com o valor errado só podia ficar er
 
 Só o Comercial que abriu o pedido faz, e só com ele aberto; o motivo é obrigatório nos dois. Empresa e tipo não se corrigem, porque trocar um deles é outro pedido: cancela e abre de novo. Pedido cancelado não volta nem recebe mensagem, e não conta como concluído na média de tempo nem na carga do analista. Não confundir com o evento "cancelado" da planilha, que é o próprio registro sem efeito. É hipótese minha (pergunta 5).
 
+## Cores e logo do Santander
+
+Troquei o azul de ação pelo vermelho da marca (`#EC0000` no botão principal, com texto branco a 4,6:1; `#CC0000` e `#FF6B6B` nos links e no foco, claro e escuro). Os contrastes foram conferidos de novo e o axe passa nos dois temas. O vermelho da marca agora lembra o de "em atraso", por isso atraso nunca vai só na cor: leva o texto e uma marca de formato.
+
+O logo (`assets/santander.svg`) é o arquivo público do Wikimedia Commons, só o traçado, sem metadados do editor. É marca registrada do banco, usada aqui apenas porque o case é para ele.
+
 ## Uso de IA
 
 Usei um assistente de programação com IA do começo ao fim. Ele escreveu a maior parte do código, dos testes e dos rascunhos destes documentos. O que dei a ele foi direção: código simples de explicar, WCAG como requisito das telas, pesquisa de referências antes de fechar o desenho, pelo menos três revisões do código e uma revisão adversarial das telas.
