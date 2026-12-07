@@ -284,7 +284,7 @@ describe('Entrada pelo Comercial', () => {
     const page = await abrir();
     const digitado = '<img src=x onerror="document.title=\'invadido\'"> <b>negrito</b> & "aspas"';
     const nadaVirouElemento = async (onde) =>
-      assert.equal(await page.locator('#tela img, #tela b, #dialogo img, #dialogo b').count(), 0, onde);
+      assert.equal(await page.locator('#tela img:not(.foto), #tela b, #dialogo img:not(.foto), #dialogo b').count(), 0, onde);
 
     await enviarPedido(page, { ...PEDIDO, descricao: digitado });
     assert.match(await texto(page.locator('.confirmacao')), /<b>negrito<\/b> & "aspas"/, 'aparece do jeito que foi digitado');
@@ -894,7 +894,7 @@ describe('Entrada com e-mail e senha', () => {
     assert.equal(await conta.getAttribute('aria-expanded'), 'false');
     await conta.click();
     assert.equal(await conta.getAttribute('aria-expanded'), 'true');
-    assert.equal(await texto(page.locator('#menu-conta')), 'teste@teste.com.br Perfil GES-01 Área Gestão Sair');
+    assert.equal(await texto(page.locator('#menu-conta')), 'teste@teste.com.br Perfil GES-01 Área Gestão Trocar foto Som de notificação Sair');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#menu-conta').count(), 0, 'Esc fecha o menu');
     assert.equal(await focoEm(page), 'conta', 'e o foco volta ao botão');
@@ -939,7 +939,7 @@ describe('Entrada com e-mail e senha', () => {
     assert.equal(await page.locator('#perfil-riscos').count(), 0, 'conta de área não mostra nem troca o perfil');
     assert.equal(await page.getByText('Perfil simulado').count(), 0);
     await page.locator('#conta').click();
-    assert.equal(await texto(page.locator('#menu-conta')), 'riscos2@teste.com.br Perfil RIS-02 Área Riscos Sair');
+    assert.equal(await texto(page.locator('#menu-conta')), 'riscos2@teste.com.br Perfil RIS-02 Área Riscos Trocar foto Som de notificação Sair');
 
     await irPara(page, '#/comercial');
     assert.equal(await texto(page.locator('#titulo-da-tela')), 'Riscos', 'o endereço de outra área volta para a dela');
@@ -973,6 +973,105 @@ describe('Entrada com e-mail e senha', () => {
     // file:// não deixa ler os scripts com fetch; nesse caso confere o objeto carregado.
     const alvo = codigo || await page.evaluate(() => Object.values(Acesso).map(String).join('\n'));
     assert.equal(alvo.includes('teste@teste'), false);
+  });
+});
+
+describe('Conversa com fotos e som', () => {
+  // PNG de 2 x 2 pixels, vermelho: basta para o navegador ler e redimensionar.
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGN4w8AARAwQCgAdjgOxs4tyUgAAAABJRU5ErkJggg==', 'base64');
+  const fotoDe = (local) => local.evaluate((img) => img.getAttribute('src'));
+
+  // Conta os sons tocados: cada toque liga osciladores do Web Audio.
+  const contarSons = (page) => page.addInitScript(() => {
+    window.__sons = 0;
+    const iniciar = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) { window.__sons += 1; return iniciar.apply(this, args); };
+  });
+
+  test('cada mensagem vem num balão com a foto de quem escreveu; a minha fica à direita', async () => {
+    const page = await abrir('#/riscos/SOL-001');
+    await page.locator('#conversa-texto').fill('O faturamento de outubro veio zerado. Confere?');
+    await page.getByRole('button', { name: 'Enviar mensagem' }).click();
+    await focoChegaEm(page, 'feito-conversa');
+
+    const minha = page.locator('.mensagens li').first();
+    assert.equal(await minha.getAttribute('class'), 'mensagem mensagem--minha');
+    assert.match(await fotoDe(minha.locator('img.foto')), /^data:image\/svg\+xml/, 'sem foto escolhida, vale a ilustração do perfil');
+    assert.equal(await minha.locator('img.foto').getAttribute('alt'), '', 'o nome já está escrito ao lado');
+
+    // Para o Comercial, a mesma mensagem é do outro lado da conversa.
+    await irPara(page, '#/comercial');
+    await page.getByLabel('Perfil simulado').selectOption('COM-02');
+    await page.locator('#ver-SOL-001').click();
+    const dele = page.locator('.mensagens li').first();
+    assert.equal(await dele.getAttribute('class'), 'mensagem');
+
+    // Cada perfil tem a sua ilustração.
+    const fotos = await page.evaluate(() => ['COM-01', 'COM-02', 'RIS-01', 'RIS-02', 'GES-01'].map((p) => Fotos.ilustracao(p)));
+    assert.equal(new Set(fotos).size, 5);
+    // A resposta do Comercial fica à direita para ele, e a de Riscos à esquerda.
+    await page.locator('#conversa-texto').fill('Confiro e mando ainda hoje.');
+    await page.getByRole('button', { name: 'Enviar mensagem' }).click();
+    await focoChegaEm(page, 'feito-conversa');
+    assert.deepEqual(await page.locator('.mensagens li').evaluateAll((els) => els.map((e) => e.className)), ['mensagem mensagem--minha', 'mensagem']);
+    const conversa = page.locator('#dialogo .conversa');
+    await conversa.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400); // a janela entra com uma animação curta
+    await conversa.screenshot({ path: path.join(EVIDENCIAS, '45-conversa-com-fotos.png') });
+  });
+
+  test('a pessoa troca a própria foto pelo menu da conta, e ela aparece nas outras abas', async () => {
+    const riscos = await abrir('#/riscos', contexto, { conectado: { email: 'riscos1@teste.com.br', area: 'riscos', perfil: 'RIS-01' } });
+    const comercial = await abrir('#/comercial', contexto, { conectado: { email: 'comercial2@teste.com.br', area: 'comercial', perfil: 'COM-02' } });
+
+    await riscos.locator('#conta').click();
+    const ilustracao = await fotoDe(riscos.locator('#conta img'));
+    const [escolha] = await Promise.all([riscos.waitForEvent('filechooser'), riscos.getByRole('button', { name: 'Trocar foto' }).click()]);
+    await escolha.setFiles({ name: 'eu.png', mimeType: 'image/png', buffer: PNG });
+    await riscos.waitForFunction(() => document.querySelector('#conta img').getAttribute('src').startsWith('data:image/jpeg'));
+    assert.equal(await texto(riscos.locator('#anuncio')), 'Foto atualizada.');
+    assert.notEqual(await fotoDe(riscos.locator('#conta img')), ilustracao);
+
+    // A foto vale para o perfil: o Comercial vê a foto nova nas mensagens de RIS-01.
+    await riscos.keyboard.press('Escape');
+    await irPara(riscos, '#/riscos/SOL-001');
+    await riscos.locator('#conversa-texto').fill('Pode mandar o balancete?');
+    await riscos.getByRole('button', { name: 'Enviar mensagem' }).click();
+    await comercial.locator('#ver-SOL-001').click();
+    await comercial.waitForFunction(() => document.querySelector('.mensagens li img.foto').getAttribute('src').startsWith('data:image/jpeg'));
+
+    // Arquivo que não é imagem é recusado; voltar à ilustração desfaz a troca.
+    await riscos.locator('#conta').click();
+    const [outra] = await Promise.all([riscos.waitForEvent('filechooser'), riscos.getByRole('button', { name: 'Trocar foto' }).click()]);
+    await outra.setFiles({ name: 'contrato.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(100, 65) });
+    await riscos.locator('#erro-foto').waitFor();
+    assert.equal(await texto(riscos.locator('#erro-foto')), 'Escolha uma imagem PNG, JPG ou WebP.');
+    await riscos.getByRole('button', { name: 'Voltar para a ilustração' }).click();
+    assert.equal(await fotoDe(riscos.locator('#conta img')), ilustracao);
+    await focoChegaEm(riscos, 'escolher-foto');
+  });
+
+  test('quando outra área faz algo, as outras abas tocam um som; dá para desligar', async () => {
+    const riscos = await abrir('#/riscos', contexto, { conectado: { email: 'riscos1@teste.com.br', area: 'riscos', perfil: 'RIS-01' } });
+    const comercial = await abrir('#/comercial', contexto, { conectado: { email: 'comercial2@teste.com.br', area: 'comercial', perfil: 'COM-02' } });
+    await contarSons(comercial);
+    await comercial.reload();
+    await comercial.locator('#titulo-da-tela').click(); // o navegador só deixa tocar som depois de um gesto na aba
+
+    await mudarEtapa(riscos, 'SOL-001', 'Aguardando documentos', 'Balancete de outubro');
+    await comercial.waitForFunction(() => window.__sons > 0);
+    assert.equal(await riscos.evaluate(() => window.__sons), undefined, 'quem fez não ouve o próprio som');
+
+    await comercial.locator('#conta').click();
+    await comercial.getByLabel('Som de notificação').uncheck();
+    const antes = await comercial.evaluate(() => window.__sons);
+    await riscos.locator('#conversa-texto').fill('Pode ser em PDF.');
+    await riscos.getByRole('button', { name: 'Enviar mensagem' }).click();
+    await comercial.locator('.cartao', { hasText: 'SOL-001' }).waitFor();
+    await comercial.waitForTimeout(300);
+    assert.equal(await comercial.evaluate(() => window.__sons), antes, 'com o som desligado, nada toca');
+    assert.equal(await riscos.evaluate(() => JSON.parse(localStorage.getItem('workbench-credito:preferencias')).som), false,
+      'a escolha fica guardada');
   });
 });
 

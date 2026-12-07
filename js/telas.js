@@ -843,11 +843,15 @@ var Telas = (function () {
       return '<span class="ressalva">' + (ev && ev.motivo.startsWith('Pedido reaberto') ? 'reabriu a análise' : 'devolveu para análise') + '</span>';
     };
 
+    // Balões de conversa: a foto de quem escreveu ao lado, e o que a própria pessoa escreveu à direita.
     const mensagens = s.mensagens.slice().reverse().map((m) => `
-      <li class="mensagem">
-        <p class="mensagem__quem"><strong>${esc(m.autor)}</strong> <span class="apagado">${papel(m)} · ${data(m.data)}</span> ${marca(m)}</p>
-        ${m.texto ? '<p class="mensagem__texto">' + esc(m.texto) + '</p>' : ''}
-        ${listaDeAnexos(m.anexos, 'msg-')}
+      <li class="mensagem${quem && m.autor === quem.autor ? ' mensagem--minha' : ''}">
+        ${fotoDoPerfil(foto, m.autor)}
+        <div class="mensagem__balao">
+          <p class="mensagem__quem"><strong>${esc(m.autor)}</strong> <span class="apagado">${papel(m)} · ${data(m.data)}</span> ${marca(m)}</p>
+          ${m.texto ? '<p class="mensagem__texto">' + esc(m.texto) + '</p>' : ''}
+          ${listaDeAnexos(m.anexos, 'msg-')}
+        </div>
       </li>`).join('');
 
     let escrever = '';
@@ -1092,8 +1096,9 @@ var Telas = (function () {
   // perfil e a área, e é dele que se sai. A conta de teste usa o perfil escolhido na tela.
   const GESTOR = 'GES-01';
   const PAPEL = { comercial: 'Comercial', riscos: 'Riscos', gestao: 'Gestão' };
-  const ICONE_CONTA = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">' +
-    '<circle cx="12" cy="8" r="4" fill="currentColor"/><path d="M4 20.5c0-4.1 3.6-6.5 8-6.5s8 2.4 8 6.5z" fill="currentColor"/></svg>';
+  // A foto de um perfil, sempre com alt vazio: o nome de quem é já está escrito ao lado.
+  const fotoDoPerfil = (foto, perfil, classe = '') =>
+    `<img class="foto${classe ? ' ' + classe : ''}" src="${esc(foto.fotos[perfil] || '')}" alt="" width="40" height="40">`;
 
   function conta(foto, tela) {
     const sessao = foto.sessao;
@@ -1101,14 +1106,26 @@ var Telas = (function () {
     const perfil = sessao.perfil || (tela.area === 'comercial' ? tela.perfilComercial : tela.area === 'riscos' ? tela.perfilRiscos : GESTOR);
     return `
           <div class="conta">
-            <button type="button" class="conta__botao" id="conta" data-acao="menu-conta" aria-label="Conta de ${esc(sessao.email)}" aria-expanded="${tela.menuConta}" aria-controls="menu-conta">${ICONE_CONTA}</button>
+            <button type="button" class="conta__botao" id="conta" data-acao="menu-conta" aria-label="Conta de ${esc(sessao.email)}" aria-expanded="${tela.menuConta}" aria-controls="menu-conta">${fotoDoPerfil(foto, perfil)}</button>
             ${tela.menuConta ? `
               <div class="conta__menu" id="menu-conta" role="group" aria-label="Conta">
-                <p class="conta__email">${esc(sessao.email)}</p>
-                <dl class="conta__dados">
-                  <div><dt>Perfil</dt> <dd>${esc(perfil)}</dd></div>
-                  <div><dt>Área</dt> <dd>${PAPEL[tela.area]}</dd></div>
-                </dl>
+                <div class="conta__quem">
+                  ${fotoDoPerfil(foto, perfil, 'foto--grande')}
+                  <div>
+                    <p class="conta__email">${esc(sessao.email)}</p>
+                    <dl class="conta__dados">
+                      <div><dt>Perfil</dt> <dd>${esc(perfil)}</dd></div>
+                      <div><dt>Área</dt> <dd>${PAPEL[tela.area]}</dd></div>
+                    </dl>
+                  </div>
+                </div>
+                <div class="conta__foto">
+                  <button type="button" class="botao botao--discreto" id="escolher-foto" data-acao="escolher-foto">Trocar foto</button>
+                  ${foto.fotoPropria ? '<button type="button" class="link" id="remover-foto" data-acao="remover-foto">Voltar para a ilustração</button>' : ''}
+                  <input type="file" id="arquivo-foto" accept="image/png,image/jpeg,image/webp" hidden>
+                </div>
+                ${tela.erroFoto ? '<p class="erro" id="erro-foto" role="alert">' + esc(tela.erroFoto) + '</p>' : ''}
+                <label class="conta__som"><input type="checkbox" id="conta-som"${tela.som ? ' checked' : ''}> Som de notificação</label>
                 <button type="button" class="botao conta__sair" id="sair" data-acao="sair">Sair</button>
               </div>` : ''}
           </div>`;

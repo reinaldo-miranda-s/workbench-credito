@@ -8,7 +8,11 @@ Cada fluxo abaixo diz quem faz, o que a tela pede, o que é gravado e onde o efe
 2. O e-mail é normalizado (sem espaços, minúsculo) e conferido: vazio, sem @ ou sem domínio dá erro no próprio campo.
 3. A senha é transformada em hash PBKDF2-SHA256 (210.000 iterações) junto com o e-mail. A conta é achada pelo hash: nem a senha nem os e-mails ficam escritos no código.
 4. Errou o e-mail ou a senha, a mensagem é a mesma ("E-mail ou senha não conferem"), para não dizer qual dos dois falhou.
-5. Deu certo: a sessão (e-mail, área, perfil e hora de entrada) fica na aba. No cabeçalho de cada tela, à esquerda das notificações, um botão redondo com o ícone de perfil abre o menu da conta: e-mail, perfil, área e o botão "Sair", que encerra a sessão e volta para a entrada. Esc ou um clique fora fecha o menu.
+5. Deu certo: a sessão (e-mail, área, perfil e hora de entrada) fica na aba. No cabeçalho de cada tela, à esquerda das notificações, um botão redondo com a foto do perfil abre o menu da conta: e-mail, perfil, área, "Trocar foto", a chave "Som de notificação" e o botão "Sair", que encerra a sessão e volta para a entrada. Esc ou um clique fora fecha o menu.
+
+**Foto do perfil.** Cada perfil começa com uma ilustração própria, desenhada no código (não é foto de ninguém). "Trocar foto" aceita PNG, JPG ou WebP de até 5 MB: a imagem é recortada no centro, reduzida para 128 × 128 e passa a aparecer no botão da conta e nas mensagens daquele perfil, em todas as abas. "Voltar para a ilustração" desfaz a troca.
+
+**Som de notificação.** Quando outra aba registra algo novo (pedido, mudança de etapa ou mensagem), as outras abas abertas tocam um aviso curto, de dois toques. Quem fez não ouve. O navegador só deixa tocar som numa aba depois de um clique ou tecla nela, e o som pode ser desligado no menu da conta; a escolha fica guardada.
 
 | Conta | Área | Perfil | O que vê |
 |---|---|---|---|
@@ -57,7 +61,7 @@ Ao gravar:
 - **Para Concluída:** o resultado (aprovado, aprovado com ressalvas ou negado) e o parecer.
 - **Pedido cancelado** não muda de etapa, e soltar o cartão na própria coluna não faz nada.
 
-**Conversa.** Cada pedido tem um canal com o Comercial, com anexos. A mensagem não muda a etapa.
+**Conversa.** Cada pedido tem um canal com o Comercial, com anexos, em balões: a foto de quem escreveu fica ao lado, o que a própria pessoa escreveu fica à direita e o da outra área, à esquerda. A mensagem não muda a etapa.
 
 **Histórico.** Marca o evento que define a etapa atual e mantém os que não valeram (fora de ordem, repetidos ou de pedido cancelado), cada um com a razão.
 

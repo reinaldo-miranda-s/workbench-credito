@@ -90,6 +90,8 @@
     dialogo: null,           // janela aberta: { tipo, id, erro, dia, confirmar, feito, voltarPara }
     tema: ['claro', 'escuro'].includes(preferencias.tema) ? preferencias.tema : null, // null: segue o sistema
     menuConta: false,        // menu da conta aberto
+    erroFoto: '',            // erro da última foto escolhida
+    som: preferencias.som !== false, // som quando outra aba registra algo
   };
 
   // Tudo o que as telas mostram sai daqui, de uma leitura só.
@@ -108,7 +110,15 @@
       simulando: tela.dataSimulada !== null,
       areaFixa: sessao && sessao.area, // conta de uma área só: sem atalhos para as outras
       sessao,
+      fotos: Fotos.todas(localStorageDoNavegador, carga.perfis.comercial.concat(carga.perfis.riscos, 'GES-01')),
+      fotoPropria: Fotos.temPropria(localStorageDoNavegador, perfilEmUso()),
     };
+  }
+
+  // O perfil em nome de quem a pessoa está: o da conta, ou o escolhido na tela pela conta de teste.
+  function perfilEmUso() {
+    if (sessao && sessao.perfil) return sessao.perfil;
+    return tela.area === 'comercial' ? tela.perfilComercial : tela.area === 'riscos' ? tela.perfilRiscos : 'GES-01';
   }
 
   // Lê o que está gravado antes de gravar: assim uma aba não apaga o tema que outra escolheu.
@@ -653,7 +663,16 @@
     'sair': () => sair(),
     'menu-conta': () => {
       tela.menuConta = !tela.menuConta;
+      tela.erroFoto = '';
       desenhar();
+    },
+    'escolher-foto': () => document.getElementById('arquivo-foto').click(),
+    'remover-foto': () => {
+      Fotos.gravar(localStorageDoNavegador, perfilEmUso(), null);
+      tela.erroFoto = '';
+      desenhar();
+      focar('escolher-foto');
+      anunciar('A foto voltou a ser a ilustração.');
     },
     'corrigir': (el) => {
       tela.correcao = CORRECAO_VAZIA;
@@ -826,8 +845,27 @@
   let esperaDaBusca = null;
 
   // Ao sair do campo de valor, o número fica escrito como dinheiro: "1500000" vira "1.500.000,00".
+  async function trocarFoto(arquivo) {
+    const resultado = await Fotos.reduzir(arquivo);
+    const gravado = resultado.foto ? Fotos.gravar(localStorageDoNavegador, perfilEmUso(), resultado.foto) : resultado;
+    tela.erroFoto = gravado.erro || '';
+    desenhar();
+    if (gravado.erro) return;
+    focar('escolher-foto');
+    anunciar('Foto atualizada.');
+  }
+
   document.addEventListener('change', (evento) => {
     const campo = evento.target;
+    if (campo.id === 'arquivo-foto') {
+      if (campo.files.length) trocarFoto(campo.files[0]);
+      return;
+    }
+    if (campo.id === 'conta-som') {
+      tela.som = campo.checked;
+      salvarPreferencias({ som: tela.som });
+      return;
+    }
     if (campo.id !== 'pedido-valor' && campo.id !== 'corrigir-valor') return;
     const valor = D.lerValor(campo.value);
     if (valor === null) return;
@@ -1014,8 +1052,25 @@
   });
 
   // Outra aba ou janela gravou alguma coisa: esta aqui se atualiza sozinha.
+  // Quantos registros (pedidos, eventos e mensagens) há num valor gravado.
+  function quantosRegistros(texto) {
+    try {
+      const r = JSON.parse(texto || '{}');
+      return ['solicitacoes', 'eventos', 'mensagens'].reduce((n, k) => n + (Array.isArray(r[k]) ? r[k].length : 0), 0);
+    } catch (erro) {
+      return 0;
+    }
+  }
+
+  // O som é preparado no primeiro gesto na aba: antes disso o navegador não deixa tocar.
+  document.addEventListener('pointerdown', () => Som.preparar(), { once: true });
+  document.addEventListener('keydown', () => Som.preparar(), { once: true });
+
   window.addEventListener('storage', (evento) => {
-    if (evento.key === null || evento.key === Armazenamento.CHAVE) desenhar();
+    if (evento.key === null || evento.key === Armazenamento.CHAVE || evento.key === Fotos.CHAVE) desenhar();
+    // Outra aba registrou algo novo (pedido, mudança de etapa ou mensagem): toca o aviso.
+    if (evento.key === Armazenamento.CHAVE && sessao && tela.som &&
+      quantosRegistros(evento.newValue) > quantosRegistros(evento.oldValue)) Som.tocar();
     // O tema escolhido em outra aba vale aqui também.
     if (evento.key === null || evento.key === Armazenamento.CHAVE_PREFERENCIAS) {
       const tema = armazenamento.preferencias.ler().tema;

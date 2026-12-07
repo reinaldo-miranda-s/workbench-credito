@@ -6,7 +6,7 @@ As telas foram construídas com a WCAG 2.2, níveis A e AA, como requisito. Este
 
 | Meio | O que cobre |
 |---|---|
-| axe-core, dentro dos testes de interface | 24 estados: a tela de entrada (vazia e com erro), o menu da conta aberto, as três telas, formulário com erros, aviso de pedidos em aberto com a lista de documentos, confirmação de pedido, busca sem resultado, pendência sem motivo, mudança registrada, erro de anexo na conversa, o quadro, a janela de mover, o pedido aberto pelo quadro, a pendência no cartão do Comercial, o envio de documentos, lista filtrada, as três janelas (consulta, dados e data), o pedido de confirmação antes de apagar e a simulação de data. Regras WCAG 2.0, 2.1 e 2.2, níveis A e AA, mais as de boa prática. Nenhuma violação |
+| axe-core, dentro dos testes de interface | 24 estados: a tela de entrada (vazia e com erro), o menu da conta aberto (com foto, troca e som), as três telas, formulário com erros, aviso de pedidos em aberto com a lista de documentos, confirmação de pedido, busca sem resultado, pendência sem motivo, mudança registrada, erro de anexo na conversa, o quadro, a janela de mover, o pedido aberto pelo quadro, a pendência no cartão do Comercial, o envio de documentos, lista filtrada, as três janelas (consulta, dados e data), o pedido de confirmação antes de apagar e a simulação de data. Regras WCAG 2.0, 2.1 e 2.2, níveis A e AA, mais as de boa prática. Nenhuma violação |
 | Teste só com teclado | Abre um pedido, registra uma pendência e confere na Gestão sem usar o mouse, verificando onde o foco está a cada passo |
 | Árvore de acessibilidade do navegador | O que o leitor de tela recebe como "inválido", antes e depois de um envio recusado |
 | Teste em 320 px | As três telas não rolam para os lados, e a ordem do Tab é a ordem da tela |
@@ -56,6 +56,7 @@ Uma ferramenta automática encontra só uma parte dos problemas. O que depende d
 
 ## Limites
 
+- **Som de aviso.** O som de notificação dura menos de meio segundo, então não é áudio que precise de pausa (1.4.2). Ele nunca é o único aviso: a mesma mudança aparece na tela e na central de notificações, e o som pode ser desligado no menu da conta.
 - **Sem leitor de tela.** NVDA, JAWS e VoiceOver não foram usados. O que é anunciado foi conferido pela árvore de acessibilidade do navegador, que mostra o que o leitor recebe, não o que ele fala.
 - **Só Chromium.** Os testes rodam no Edge. O campo de data e a janela `<dialog>` são nativos e mudam de comportamento entre navegadores; Firefox e Safari não foram testados.
 - **Lista e calendário dependem do navegador.** A lista de opções no desenho da aplicação usa `appearance: base-select`, que hoje só o Edge e o Chrome têm; no Firefox e no Safari aparece a lista nativa, com o mesmo comportamento. Nela, a seta para baixo abre a lista em vez de trocar a opção direto. O calendário do campo de data é sempre o do navegador: só o ícone é da aplicação.

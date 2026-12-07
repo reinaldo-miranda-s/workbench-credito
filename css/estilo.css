@@ -132,15 +132,25 @@ main:focus { outline: none; }
 /* Conta: botão redondo no cabeçalho da tela; o menu abre embaixo, alinhado à direita do botão (em tela estreita, à esquerda). */
 .conta { position: relative; }
 .conta__botao {
-  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; padding: 0;
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; padding: 2px;
   border: 1px solid transparent; background: var(--acao); color: #fff;
 }
+.conta__botao .foto { width: 100%; height: 100%; }
 .conta__botao:hover { filter: brightness(0.92); }
 .conta__menu {
   position: absolute; z-index: 20; top: calc(100% + 8px); right: 0; min-width: 240px;
   background: var(--superficie); border-radius: var(--raio-cartao); box-shadow: var(--sombra);
   border: 1px solid var(--linha); padding: 16px; display: grid; gap: 10px;
 }
+/* Foto de perfil: sempre redonda. */
+.foto { display: block; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; background: var(--campo); }
+.foto--grande { width: 56px; height: 56px; }
+.conta__quem { display: flex; align-items: center; gap: 12px; }
+.conta__foto { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.conta__foto .botao { font-size: var(--pequeno); padding: 6px 14px; }
+.conta__foto .link { font-size: var(--pequeno); }
+.conta__som { display: flex; align-items: center; gap: 8px; font-size: var(--pequeno); color: var(--tinta); }
+.conta__som input { width: 18px; height: 18px; accent-color: var(--acao); }
 .conta .conta__email { margin: 0; font-weight: 600; color: var(--tinta); overflow-wrap: anywhere; }
 .conta__dados { margin: 0; display: grid; gap: 4px; font-size: var(--pequeno); }
 .conta__dados div { display: flex; gap: 6px; }
@@ -576,11 +586,18 @@ input[type="search"]::-webkit-search-cancel-button {
 .conversa { margin-top: 26px; }
 .conversa__form { background: var(--dentro); border-radius: 16px; padding: 16px 18px 18px; margin-bottom: 14px; }
 .conversa__form textarea { background: var(--superficie); }
-.mensagens { display: grid; gap: 10px; }
-.mensagem { padding: 4px 0; }
-.mensagem + .mensagem { border-top: 1px solid var(--linha); padding-top: 12px; }
+/* Balões: a foto de quem escreveu ao lado; o que a própria pessoa escreveu fica à direita, em vermelho claro. */
+.mensagens { display: grid; gap: 14px; }
+.mensagem { display: flex; align-items: flex-end; gap: 10px; max-width: 85%; }
+.mensagem--minha { flex-direction: row-reverse; justify-self: end; }
+.mensagem__balao {
+  background: var(--dentro); border: 1px solid transparent; border-radius: 18px 18px 18px 4px;
+  padding: 10px 14px; min-width: 0;
+}
+.mensagem--minha .mensagem__balao { background: var(--acao-claro); border-radius: 18px 18px 4px 18px; }
 .mensagem__quem { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: var(--pequeno); }
 .mensagem__texto { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
+@media (max-width: 600px) { .mensagem { max-width: 100%; } }
 
 /* Gestão por analista: cada analista é um botão que filtra a tabela. */
 .painel--analistas { margin-bottom: 20px; }

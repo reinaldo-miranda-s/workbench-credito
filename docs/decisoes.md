@@ -98,6 +98,12 @@ Para não ficar só na promessa, deixei pronto o caminho para o banco. As migrat
 
 As contas e a senha `teste` aparecem no README porque são de demonstração e foram pedidas assim. Não são credenciais de nada real.
 
+## Fotos ilustradas e som de aviso
+
+Pedi que a conversa tivesse cara de conversa: balões, com a foto de quem escreveu ao lado. Para a foto padrão de cada perfil, não usei foto de pessoa: o case pede dados fictícios, e uma foto de banco de imagens seria o rosto de alguém real. Cada perfil ganhou uma ilustração simples, desenhada no próprio código, e quem quiser troca pela sua no menu da conta. A foto escolhida é reduzida para 128 × 128 antes de gravar, para não disputar o pouco espaço do navegador com os anexos.
+
+O som de aviso também é gerado pelo navegador, sem arquivo de áudio. Ele toca só nas outras abas, quando alguém registra algo, e nunca na aba de quem fez. É curto e pode ser desligado. Ficou de fora filtrar o som pelo que interessa a cada perfil (por exemplo, só os pedidos do próprio gerente): hoje qualquer registro novo de outra aba avisa.
+
 ## Uso de IA
 
 Usei um assistente de programação com IA do começo ao fim. Ele escreveu a maior parte do código, dos testes e dos rascunhos destes documentos. O que dei a ele foi direção: código simples de explicar, WCAG como requisito das telas, pesquisa de referências antes de fechar o desenho, pelo menos três revisões do código e uma revisão adversarial das telas.

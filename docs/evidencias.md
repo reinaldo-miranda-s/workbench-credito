@@ -5,7 +5,7 @@ Os testes são automatizados e foram executados de verdade. São três conjuntos
 | Conjunto | O que faz | Comando | Última execução |
 |---|---|---|---|
 | Regras | Testa as regras do case sem navegador, contra a carga da planilha | `npm test` | 186 de 186 |
-| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 114 de 114 |
+| Interface | Abre a aplicação no Edge e usa as telas como uma pessoa usaria | `npm run test:interface` | 117 de 117 |
 | Quebras | Quebra uma regra por vez numa cópia do código e confere se algum teste acusa | `npm run test:quebras` | 51 de 51 acusadas |
 
 A saída completa da última execução (07/12/2026) está em [evidencias/testes-automatizados.txt](evidencias/testes-automatizados.txt). As capturas de tela da pasta `evidencias/` são tiradas pelos próprios testes de interface, no momento em que a verificação passa. Nenhuma foi montada à mão.
@@ -49,7 +49,7 @@ Com a data de referência avançando (o controle de simulação da aplicação),
 
 ## Cenários
 
-Os doze primeiros são os seis grupos que o case pede. Do 27 ao 46 são as funções que vieram depois: previsão, conversa com anexos, visão por analista, quadro, documentos na abertura, o que um gerente vê do pedido de outro, valor e garantia, parecer ao concluir, central de notificações, corrigir e cancelar, SLA e entrada com login. Os outros cobrem regras da seção 4 que não estavam na lista e o uso das telas. Onde a evidência é um teste, o nome entre aspas é o que aparece na saída dos testes.
+Os doze primeiros são os seis grupos que o case pede. Do 27 ao 49 são as funções que vieram depois: previsão, conversa com anexos, visão por analista, quadro, documentos na abertura, o que um gerente vê do pedido de outro, valor e garantia, parecer ao concluir, central de notificações, corrigir e cancelar, SLA, entrada com login, fotos na conversa e som de aviso. Os outros cobrem regras da seção 4 que não estavam na lista e o uso das telas. Onde a evidência é um teste, o nome entre aspas é o que aparece na saída dos testes.
 
 | # | Cenário | Resultado esperado | Resultado observado | Evidência |
 |---|---|---|---|---|
@@ -98,6 +98,9 @@ Os doze primeiros são os seis grupos que o case pede. Do 27 ao 46 são as funç
 | 44 | **Conta de área:** entrar com `riscos2@teste.com.br` pedindo a tela da Gestão | Fica presa em Riscos, no próprio perfil | Abre Riscos sem a lista de perfis e sem o texto de perfil na tela, com só o link de Riscos no topo; o menu da conta diz Perfil RIS-02, Área Riscos. Digitar o endereço do Comercial volta para Riscos | Teste "cada conta de área entra só na sua tela" |
 | 45 | **Três abas, três contas:** `comercial1`, `riscos2` e `gestao1` abertos ao mesmo tempo | O que uma área faz aparece nas outras sem recarregar | O Comercial abre a SOL-013, que entra na fila de RIS-02, e a Gestão soma um aberto. Riscos pede documento, e o cartão do Comercial passa a "sua vez" e a Gestão soma um aguardando | [44](evidencias/44-tres-abas-comercial-ve-a-pendencia.png) |
 | 46 | **Senha fora do código:** ler os scripts servidos ao navegador | Nem a senha nem os e-mails aparecem escritos | Os scripts não contêm `teste@teste`; as contas são achadas por hash PBKDF2-SHA256 | Testes "a senha não está no código servido ao navegador" e "nem o e-mail nem a senha estão escritos no código" |
+| 47 | **Conversa em balões:** RIS-01 escreve na SOL-001; COM-02 responde | Cada mensagem com a foto de quem escreveu; a própria pessoa à direita | Para COM-02, a resposta dele fica à direita, em vermelho claro, e a de RIS-01 à esquerda, cada uma com a sua ilustração. A foto tem texto alternativo vazio, porque o nome já está escrito ao lado. Os cinco perfis têm ilustrações diferentes | [45](evidencias/45-conversa-com-fotos.png) |
+| 48 | **Trocar a foto:** `riscos1` escolhe uma imagem pelo menu da conta; depois um PDF; depois volta para a ilustração | A foto vale para o perfil, em todas as abas | A imagem vira um JPEG de 128 × 128 no botão da conta, e "Foto atualizada." é anunciado. Na aba do Comercial, a mensagem de RIS-01 passa a mostrar a foto nova. O PDF é recusado com "Escolha uma imagem PNG, JPG ou WebP.". Voltar para a ilustração devolve o desenho e o foco a "Trocar foto" | Teste "a pessoa troca a própria foto pelo menu da conta" |
+| 49 | **Som de notificação:** `riscos1` pede documentos da SOL-001 com a aba de `comercial2` aberta | A outra aba avisa com som; dá para desligar | A aba do Comercial toca o aviso, e a de Riscos, que fez a mudança, não. Com "Som de notificação" desmarcado, a mensagem seguinte não toca nada, e a escolha fica guardada | Teste "quando outra área faz algo, as outras abas tocam um som" |
 | 33 | **Pedido de outro gerente:** COM-01 escolhe a Empresa Ficticia 01, que tem dois pedidos do COM-02 | Vê a situação, não o conteúdo | "SOL-001 · Em análise · aberto por COM-02 · analista RIS-01", sem botão para abrir. Como COM-02, os mesmos pedidos abrem com descrição, conversa e documentos | teste "ao escolher a empresa, o formulário mostra a situação…" |
 
 ## Os testes acusam quando a regra quebra?
