@@ -329,6 +329,35 @@ var Dominio = (function () {
       ultimoEvento = e;
     }
 
+    // Passagens por Riscos: cada trecho seguido em que o pedido esteve na mão de um analista
+    // (Recebida ou Em análise). Aguardando documentos fecha a passagem, porque a bola está com o
+    // Comercial; quando o pedido volta, abre outra. O SLA de resposta conta só esses trechos.
+    const passagens = [];
+    let aberta_ = { analista: solicitacao.riscos_id || null, inicio: solicitacao.data_abertura };
+    // "encerrou": resposta (saiu da mão de Riscos: pediu documento ou concluiu), repasse (passou
+    // para outro analista) ou cancelamento. Só resposta entra no SLA: repasse e cancelamento
+    // não são resposta, e quem recebeu o repasse começa a contar do zero.
+    const fecharPassagem = (fim, encerrou, quemFechou) => {
+      if (!aberta_) return;
+      passagens.push({ analista: aberta_.analista || quemFechou || null, inicio: aberta_.inicio, fim: encerrou ? fim : null,
+        dias: Math.max(0, diasEntre(aberta_.inicio, fim)), emAndamento: !encerrou, encerrou: encerrou || null });
+      aberta_ = null;
+    };
+    for (const e of historico) {
+      if (!e.aplicado || e.acao) continue;
+      const comRiscos = e.etapa === 'RECEBIDA' || e.etapa === 'EM_ANALISE';
+      const analista = e.riscos_id || (aberta_ && aberta_.analista) || null;
+      if (comRiscos && aberta_ && (aberta_.analista === analista || !aberta_.analista)) {
+        aberta_.analista = analista; // pedido ainda sem dono assume o de quem registrou
+        continue;
+      }
+      fecharPassagem(soData(e.data_evento), comRiscos ? 'repasse' : 'resposta', e.riscos_id);
+      if (comRiscos) aberta_ = { analista, inicio: soData(e.data_evento) };
+    }
+    const cancelouEm = historico.find((e) => e.aplicado && e.acao === 'CANCELAMENTO');
+    if (cancelouEm) fecharPassagem(soData(cancelouEm.data_evento), 'cancelamento');
+    else fecharPassagem(dataReferencia, null);
+
     // A correção troca o que o pedido diz (valor, garantia, prazo...), na ordem em que foi
     // registrada; o original continua na carga e o "de" e o "para" no histórico. O cancelamento
     // tira o pedido da fila: ele deixa de estar aberto, mas não some.
@@ -368,6 +397,7 @@ var Dominio = (function () {
     return Object.assign({}, solicitacao, {
       decisao, parecer, reabrivel,
       correcoes,
+      passagens,
       cancelada: Boolean(cancelamento),
       cancelamento: cancelamento ? { motivo: cancelamento.motivo, comercial_id: cancelamento.comercial_id, data: soData(cancelamento.data_evento) } : null,
       empresa,
@@ -441,6 +471,30 @@ var Dominio = (function () {
         esperandoComercial: dele.filter((s) => s.comQuem === 'COMERCIAL').length,
         emAtraso: dele.filter((s) => s.atrasada).length,
         concluidas: dele.filter((s) => s.etapa === 'CONCLUIDA').length,
+      };
+    });
+  }
+
+  // SLA de resposta: quantos dias Riscos leva para responder cada vez que o pedido chega nele.
+  // Hipótese minha (pergunta 5 do case): 3 dias corridos. Só conta o tempo na mão do analista;
+  // o tempo esperando documento do Comercial não entra, nem para um nem para outro.
+  const SLA_DIAS = 3;
+
+  function slaPorAnalista(lista, analistas) {
+    return analistas.map((analista) => {
+      const dele = lista.flatMap((s) => s.passagens.filter((p) => p.analista === analista).map((p) => Object.assign({ solicitacao_id: s.solicitacao_id }, p)));
+      const respondidas = dele.filter((p) => p.encerrou === 'resposta');
+      const andamento = dele.filter((p) => p.emAndamento);
+      const soma = respondidas.reduce((total, p) => total + p.dias, 0);
+      const maisAntigo = andamento.reduce((maior, p) => (!maior || p.dias > maior.dias ? p : maior), null);
+      return {
+        analista,
+        respondidas: respondidas.length,
+        dentroDoSla: respondidas.filter((p) => p.dias <= SLA_DIAS).length,
+        tempoMedio: respondidas.length ? soma / respondidas.length : null,
+        emAndamento: andamento.length,
+        estouradas: andamento.filter((p) => p.dias > SLA_DIAS).length,
+        maisAntigo: maisAntigo ? { solicitacao_id: maisAntigo.solicitacao_id, dias: maisAntigo.dias } : null,
       };
     });
   }
@@ -896,6 +950,8 @@ var Dominio = (function () {
     calcularIndicadores,
     ordenarFila,
     porAnalista,
+    SLA_DIAS,
+    slaPorAnalista,
     distribuir,
     tempoMedio,
     previsoes,

@@ -32,14 +32,14 @@ O pedido chega a Riscos por mensagem e planilha, quase sempre incompleto. O anal
 - **Data de referência:** a aba Leia_me aponta para `Configuracao!B1` (01/12/2026). As datas da planilha são fórmulas sobre ela e viraram fixas. **Linha repetida:** fica a primeira.
 - **Ordem dos eventos:** vale a data. Na carga, data com hora, e o maior `evento_id` só no empate exato. O evento criado na aplicação tem só o dia: no mesmo dia vem depois dos da carga, e entre eles vale a ordem de registro.
 - **Aguardando documentos** é a vez do Comercial; por isso o atraso aparece dividido. Quando ele anexa o que faltava, o pedido volta sozinho para Em análise, com o mesmo analista.
-- **Distribuição e previsão:** o pedido novo vai para o analista com menos pedidos com Riscos. A previsão é (pedidos na frente + 1) × o tempo médio dos concluídos da base.
+- **Distribuição e previsão:** o pedido novo vai para o analista com menos pedidos com Riscos. A previsão é (pedidos na frente + 1) × o tempo médio dos concluídos da base. **SLA:** meta de 3 dias (minha), só com o pedido na mão do analista.
 - **Documentos por tipo**, agrupados pelos 5 Cs do crédito, são hipótese (pergunta 4): na abertura, aviso e não exigência. **Valor e garantia** são campos meus; na carga ficam "Não informado". **Prazo que já passou** é aceito, e o pedido nasce em atraso.
 
 ## Fluxo
 
 - **Comercial** abre o pedido com valor e garantia proposta e pode anexar os documentos que o tipo costuma pedir. Vê os outros pedidos da empresa (os de outro gerente, só etapa e analista) e a previsão de resposta. A pendência traz o texto e os anexos de Riscos, e "Enviar documentos" devolve o pedido para a análise. Pode corrigir ou cancelar o pedido aberto: cada um é um evento no histórico, com o de antes e o de depois. Uma central de notificações junta o que Riscos fez nos pedidos dele.
 - **Riscos** abre na fila do analista do perfil, por prazo, ou no quadro de quatro colunas (arrastar ou Mover). Aguardando documentos pede motivo e aceita anexar o erro encontrado. Concluir pede resultado (aprovado, com ressalvas ou negado) e parecer; com ressalvas ou negado, o Comercial reabre anexando documentos. Cada pedido tem conversa com anexos. O histórico marca o evento que define a etapa e mantém os que não valeram, com a razão.
-- **Gestão** vê abertas, aguardando documentos e em atraso, cada número filtrando a lista que conta, e a carga de cada analista.
+- **Gestão** vê abertas, aguardando documentos e em atraso, cada número filtrando a lista que conta, a carga e o SLA de cada analista.
 
 ## Arquitetura e armazenamento
 
@@ -55,14 +55,14 @@ Etapa, atraso e indicadores não são gravados: são calculados dos eventos e da
 
 ## Escolhas
 
-- **HTML, CSS e JavaScript sem framework e sem build.** Abre com dois cliques, publica em qualquer hospedagem, e o código que se lê é o que roda. Descartei React com Vite: para três telas, só traria build e dependências.
+- **HTML, CSS e JavaScript sem framework e sem build.** Abre com dois cliques e publica em qualquer hospedagem. Descartei React com Vite: para três telas, só traria build e dependências.
 - **WCAG 2.2, A e AA, nos temas claro e escuro.** O que foi e o que não foi verificado está em documento próprio.
 
 ## Limitações e o que ficou de fora
 
 - Não há servidor: cada navegador tem a sua base, o perfil é só uma escolha na tela, e duas abas gravando juntas podem perder um registro.
 - Os anexos ficam no navegador: PDF, PNG ou JPG de até 1 MB, e o total é o espaço do `localStorage`.
-- Nada é apagado nem sobrescrito: corrigir e cancelar são eventos novos, e só o Comercial que abriu o pedido os faz, com o pedido aberto. A simulação de data só avança e é só leitura. O atraso conta dias corridos.
+- Nada é apagado nem sobrescrito: corrigir e cancelar são eventos novos, e só o Comercial que abriu o pedido os faz, com o pedido aberto. A simulação de data só avança e é só leitura. Atraso e SLA contam dias corridos.
 - Os testes de interface rodam só em Chromium, e não testei com leitor de tela.
 
 ## Em ambiente corporativo

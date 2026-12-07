@@ -741,6 +741,108 @@ describe('Parecer ao concluir e reabertura', () => {
   });
 });
 
+describe('SLA de resposta dos analistas', () => {
+  const ev = (n, dia, etapa, riscos, motivo = '') => ({
+    evento_id: 'EVT-9' + n, solicitacao_id: 'SOL-050', data_evento: dia + 'T09:00', etapa, riscos_id: riscos, motivo,
+  });
+  const sla = (c, referencia = REF) => D.slaPorAnalista(D.situacaoDasSolicitacoes(c, semRegistros(), referencia), ['RIS-01', 'RIS-02']);
+  const de = (lista, analista) => lista.find((a) => a.analista === analista);
+
+  // Pedido aberto em 23/11. Com RIS-01 de 23/11 a 27/11 (4 dias). De 27/11 a 30/11 está com o
+  // Comercial (3 dias que não contam). Volta em 30/11 para RIS-02, e em 01/12 tem 1 dia com ele.
+  const c = cargaDeTeste([{ solicitacao_id: 'SOL-050' }], [
+    ev(1, '2026-11-23', 'Recebida', 'RIS-01'),
+    ev(2, '2026-11-25', 'Em analise', 'RIS-01'),
+    ev(3, '2026-11-27', 'Aguardando documentos', 'RIS-01', 'Balancete'),
+    ev(4, '2026-11-30', 'Em analise', 'RIS-02'),
+  ]);
+
+  test('Recebida e Em análise seguidas contam como uma passagem só, do primeiro ao último dia', () => {
+    const passagens = D.situacaoDasSolicitacoes(c, semRegistros(), REF)[0].passagens;
+    assert.deepEqual(passagens.map((p) => [p.analista, p.inicio, p.fim, p.dias, p.emAndamento]), [
+      ['RIS-01', '2026-11-23', '2026-11-27', 4, false],
+      ['RIS-02', '2026-11-30', null, 1, true],
+    ]);
+  });
+
+  test('o tempo esperando o Comercial não entra para nenhum analista', () => {
+    const lista = sla(c);
+    assert.equal(de(lista, 'RIS-01').tempoMedio, 4);
+    assert.equal(de(lista, 'RIS-02').tempoMedio, null);
+    assert.equal(de(lista, 'RIS-02').maisAntigo.dias, 1);
+  });
+
+  test('cada analista tem o seu: respondidas, dentro do prazo e em andamento', () => {
+    const lista = sla(c);
+    assert.deepEqual(
+      [de(lista, 'RIS-01').respondidas, de(lista, 'RIS-01').dentroDoSla, de(lista, 'RIS-01').emAndamento],
+      [1, 0, 0],
+    );
+    assert.deepEqual(
+      [de(lista, 'RIS-02').respondidas, de(lista, 'RIS-02').emAndamento, de(lista, 'RIS-02').estouradas],
+      [0, 1, 0],
+    );
+  });
+
+  test('passagem em andamento que passou de 3 dias conta como estourada', () => {
+    const lista = sla(c, '2026-12-05'); // RIS-02 está com o pedido desde 30/11: 5 dias
+    assert.equal(de(lista, 'RIS-02').maisAntigo.dias, 5);
+    assert.equal(de(lista, 'RIS-02').estouradas, 1);
+  });
+
+  test('concluir fecha a passagem no dia da conclusão e o tempo depois não conta', () => {
+    const concluido = cargaDeTeste([{ solicitacao_id: 'SOL-050' }], [
+      ev(1, '2026-11-23', 'Recebida', 'RIS-01'),
+      ev(2, '2026-11-25', 'Concluida', 'RIS-01'),
+    ]);
+    const lista = sla(concluido);
+    assert.equal(de(lista, 'RIS-01').tempoMedio, 2);
+    assert.equal(de(lista, 'RIS-01').dentroDoSla, 1);
+    assert.equal(de(lista, 'RIS-01').emAndamento, 0);
+  });
+
+  test('o limite do SLA é de 3 dias e 3 dias ainda está dentro', () => {
+    assert.equal(D.SLA_DIAS, 3);
+    const tres = cargaDeTeste([{ solicitacao_id: 'SOL-050' }], [
+      ev(1, '2026-11-23', 'Recebida', 'RIS-01'),
+      ev(2, '2026-11-26', 'Concluida', 'RIS-01'),
+    ]);
+    assert.equal(de(sla(tres), 'RIS-01').dentroDoSla, 1);
+  });
+
+  test('pedido cancelado fecha a passagem na data do cancelamento', () => {
+    const registros = semRegistros();
+    abrir(registros);
+    const aberto = D.situacaoDasSolicitacoes(carga, registros, REF).find((s) => s.solicitacao_id === 'SOL-013');
+    registros.eventos.push(D.cancelarSolicitacao(
+      { solicitacao_id: 'SOL-013', comercial_id: 'COM-02', motivo: 'Aberto errado' }, contexto(registros, '2026-12-03'),
+    ).evento);
+    const depois = D.situacaoDasSolicitacoes(carga, registros, '2026-12-08').find((s) => s.solicitacao_id === 'SOL-013');
+    assert.equal(aberto.passagens[0].emAndamento, true);
+    assert.deepEqual([depois.passagens[0].dias, depois.passagens[0].emAndamento], [2, false]);
+  });
+
+  test('repasse para outro analista não é resposta: quem recebeu começa do zero', () => {
+    const repassado = cargaDeTeste([{ solicitacao_id: 'SOL-050' }], [
+      ev(1, '2026-11-23', 'Recebida', 'RIS-01'),
+      ev(2, '2026-11-27', 'Em analise', 'RIS-02'),
+    ]);
+    const lista = sla(repassado);
+    assert.equal(de(lista, 'RIS-01').respondidas, 0);
+    assert.equal(de(lista, 'RIS-02').maisAntigo.dias, 4);
+  });
+
+  test('na carga da planilha, o SLA sai da conta feita à mão', () => {
+    // Respondidas (saíram da mão de Riscos): SOL-003, 004, 007, 008, 011 e 012, todas em 25/11,
+    // dois dias depois da abertura, cada uma com o analista que registrou o evento. As seis
+    // abertas e com Riscos (001, 002, 005, 006, 009, 010) estão em andamento; SOL-001 foi repassada.
+    const lista = D.slaPorAnalista(situacao(), carga.perfis.riscos);
+    assert.equal(lista.reduce((total, a) => total + a.respondidas, 0), 6);
+    assert.equal(lista.reduce((total, a) => total + a.emAndamento, 0), 6);
+    for (const a of lista) if (a.respondidas) assert.equal(a.tempoMedio, 2);
+  });
+});
+
 describe('Correção e cancelamento do pedido', () => {
   const aberto = () => {
     const registros = semRegistros();

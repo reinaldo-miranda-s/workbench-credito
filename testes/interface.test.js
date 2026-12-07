@@ -88,7 +88,7 @@ async function indicadores(page) {
   };
 }
 
-const codigosDaTabela = (page) => page.locator('tbody th').allInnerTexts();
+const codigosDaTabela = (page) => page.locator('section[aria-labelledby="titulo-lista"] tbody th').allInnerTexts();
 const codigosDaFila = (page) => page.locator('.fila .item .codigo').allInnerTexts();
 const textosDe = (alvo) => alvo.allInnerTexts().then((lista) => lista.map((t) => t.replace(/\s+/g, ' ').trim()));
 
@@ -643,6 +643,31 @@ describe('Previsão, conversa e analistas', () => {
   });
 });
 
+describe('SLA de resposta dos analistas', () => {
+  const linhaDe = async (page, analista) => texto(page.locator('.painel--sla tbody tr', { has: page.getByRole('rowheader', { name: analista }) }));
+
+  test('a Gestão mostra o SLA de cada analista, contando só o tempo na mão dele', async () => {
+    const page = await abrir('#/gestao');
+    assert.match(await texto(page.locator('.painel--sla .apagado')), /Meta: até 3 dias\. Só conta o tempo na mão do analista/);
+    // RIS-01: 3 concluídas em 2 dias; 4 em andamento, 3 além da meta; SOL-002 está há 8 dias com ele.
+    assert.equal(await linhaDe(page, 'RIS-01'), 'RIS-01 3 2 dias 3 de 3 4 (3 além da meta) SOL-002, 8 dias');
+    // RIS-02: 3 pedidos que ele devolveu ao Comercial, em 2 dias cada. Os dias esperando documento não entram.
+    assert.equal(await linhaDe(page, 'RIS-02'), 'RIS-02 3 2 dias 3 de 3 2 (2 além da meta) SOL-005, 8 dias');
+    await page.locator('.painel--sla').screenshot({ path: path.join(EVIDENCIAS, '40-sla-por-analista.png') });
+  });
+
+  test('pedir documento fecha a contagem do analista e o tempo parado com o Comercial não conta', async () => {
+    const page = await abrir('#/riscos/SOL-002');
+    await mudarEtapa(page, 'SOL-002', 'Aguardando documentos', 'Balancete de outubro');
+    await irPara(page, '#/gestao');
+    // SOL-002 saiu da mão de RIS-01 em 01/12: 8 dias desde a abertura. Agora há 4 respondidas e 3 em andamento.
+    assert.equal(await linhaDe(page, 'RIS-01'), 'RIS-01 4 3,5 dias 3 de 4 3 (2 além da meta) SOL-006, 8 dias');
+    // Uma semana depois o pedido segue parado com o Comercial e nada muda para RIS-01.
+    await simular(page, '2026-12-08');
+    assert.match(await linhaDe(page, 'RIS-01'), /^RIS-01 4 3,5 dias 3 de 4 /);
+  });
+});
+
 describe('Ajustes da revisão', () => {
   test('endereço com pedido que não existe diz isso, em vez de mostrar outro pedido', async () => {
     const page = await abrir('#/riscos/SOL-999');
@@ -694,11 +719,11 @@ describe('Ajustes da revisão', () => {
 
   test('a tabela da Gestão só vira parada de Tab quando precisa rolar', async () => {
     const page = await abrir('#/gestao');
-    assert.equal(await page.locator('.rolagem').getAttribute('tabindex'), null, 'em 1280 px ela cabe');
+    assert.equal(await page.locator('section[aria-labelledby="titulo-lista"] .rolagem').getAttribute('tabindex'), null, 'em 1280 px ela cabe');
     await page.setViewportSize({ width: 375, height: 700 });
     await irPara(page, '#/comercial');
     await irPara(page, '#/gestao');
-    assert.equal(await page.locator('.rolagem').getAttribute('tabindex'), '0', 'estreita, ela rola e o teclado precisa chegar nela');
+    assert.equal(await page.locator('section[aria-labelledby="titulo-lista"] .rolagem').getAttribute('tabindex'), '0', 'estreita, ela rola e o teclado precisa chegar nela');
   });
 
   test('com muitos pedidos em aberto, o aviso da empresa mostra três e diz quantos faltam', async () => {
@@ -1154,7 +1179,7 @@ describe('Gestão', () => {
     assert.match(await texto(page.locator('#indicador-EM_ATRASO')), /3 com Riscos · 1 com o Comercial/);
     assert.deepEqual(await textosDe(page.locator('.filtro')),
       ['Todas 12', 'Recebida 2', 'Em análise 4', 'Aguardando documentos 3', 'Concluída 3']);
-    assert.deepEqual(await textosDe(page.locator('thead th')),
+    assert.deepEqual(await textosDe(page.locator('section[aria-labelledby="titulo-lista"] thead th')),
       ['Solicitação', 'Empresa', 'Etapa', 'Com quem está', 'Analista', 'Na etapa', 'Prazo desejado', 'Tipo', 'Valor', 'Prioridade']);
     await captura(page, '06-gestao-indicadores-da-carga');
   });

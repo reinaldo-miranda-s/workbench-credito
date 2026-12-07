@@ -941,6 +941,44 @@ var Telas = (function () {
 
   // ---------- Gestão ----------
 
+  // SLA de resposta de cada analista. Conta só os dias em que o pedido esteve na mão dele; o tempo
+  // esperando documento do Comercial fica de fora. A meta de 3 dias é hipótese (README).
+  function painelDeSla(foto) {
+    const linhas = D.slaPorAnalista(foto.lista, foto.carga.perfis.riscos);
+    const dias = (n) => plural(n, 'dia', 'dias');
+    return `
+      <section class="painel painel--sla" aria-labelledby="titulo-sla">
+        <h2 id="titulo-sla">SLA de resposta por analista</h2>
+        <p class="apagado">Quantos dias cada analista leva para responder (pedir documento ou concluir) a cada vez que um pedido chega nele. Meta: até ${dias(D.SLA_DIAS)}. Só conta o tempo na mão do analista: pedido esperando o Comercial fica de fora, e pedido repassado começa do zero com quem recebeu.</p>
+        <div class="rolagem" role="region" aria-label="Tabela de SLA por analista">
+          <table>
+            <caption class="so-leitor">SLA de resposta, um analista por linha</caption>
+            <thead>
+              <tr>
+                <th scope="col">Analista</th>
+                <th scope="col">Respondidas</th>
+                <th scope="col">Tempo médio</th>
+                <th scope="col">Dentro da meta</th>
+                <th scope="col">Em andamento</th>
+                <th scope="col">Há mais tempo com ele</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${linhas.map((a) => `
+              <tr>
+                <th scope="row">${esc(a.analista)}</th>
+                <td>${a.respondidas}</td>
+                <td>${a.tempoMedio === null ? 'Sem resposta ainda' : decimal(a.tempoMedio) + ' dias'}</td>
+                <td>${a.respondidas ? a.dentroDoSla + ' de ' + a.respondidas : '—'}</td>
+                <td>${a.emAndamento}${a.estouradas ? ` <span class="sla__estouro">(${a.estouradas} além da meta)</span>` : ''}</td>
+                <td>${a.maisAntigo ? esc(a.maisAntigo.solicitacao_id) + ', ' + dias(a.maisAntigo.dias) : '—'}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </section>`;
+  }
+
   function gestao(foto, tela) {
     const i = foto.indicadores;
     const lista = D.ordenarFila(filtrar(foto.lista, tela.filtroGestao));
@@ -990,6 +1028,8 @@ var Telas = (function () {
             </button>`).join('')}
         </div>
       </section>
+
+      ${painelDeSla(foto)}
 
       <section class="painel" aria-labelledby="titulo-lista">
         <div class="lista__topo">

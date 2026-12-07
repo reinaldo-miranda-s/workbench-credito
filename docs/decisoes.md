@@ -72,6 +72,12 @@ Troquei o azul de ação pelo vermelho da marca (`#EC0000` no botão principal, 
 
 O logo (`assets/santander.svg`) é o arquivo público do Wikimedia Commons, só o traçado, sem metadados do editor. É marca registrada do banco, usada aqui apenas porque o case é para ele.
 
+## SLA de resposta por analista
+
+Na Gestão, cada analista tem o seu SLA, e só conta o tempo em que o pedido está na mão dele. O pedido esperando documento está na mão do Comercial: esses dias não entram para ninguém. Isso me obrigou a contar por passagem: cada trecho seguido em que o pedido fica com um analista (Recebida e Em análise juntas). Pedir documento ou concluir encerra a passagem e é a resposta; quando o Comercial devolve, abre outra.
+
+Duas escolhas minhas. A meta de 3 dias corridos é hipótese, o case não define SLA. E repasse para outro analista não é resposta: o analista que recebeu começa do zero, e quem repassou não ganha uma resposta de graça. Pedido cancelado também não vira resposta. Nada disso é gravado: a passagem sai do histórico, como o resto.
+
 ## Uso de IA
 
 Usei um assistente de programação com IA do começo ao fim. Ele escreveu a maior parte do código, dos testes e dos rascunhos destes documentos. O que dei a ele foi direção: código simples de explicar, WCAG como requisito das telas, pesquisa de referências antes de fechar o desenho, pelo menos três revisões do código e uma revisão adversarial das telas.

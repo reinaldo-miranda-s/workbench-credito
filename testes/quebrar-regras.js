@@ -19,6 +19,31 @@ const original = fs.readFileSync(path.join(RAIZ, DOMINIO), 'utf8');
 // de -> para: o trecho de dominio.js e como ele fica com a regra quebrada.
 const QUEBRAS = [
   {
+    regra: "O tempo esperando o Comercial não conta no SLA",
+    de: "const comRiscos = e.etapa === 'RECEBIDA' || e.etapa === 'EM_ANALISE';",
+    para: "const comRiscos = e.etapa === 'RECEBIDA' || e.etapa === 'EM_ANALISE' || e.etapa === 'AGUARDANDO_DOCUMENTOS';",
+  },
+  {
+    regra: "No SLA, 3 dias ainda está dentro da meta",
+    de: "p.dias <= SLA_DIAS).length",
+    para: "p.dias < SLA_DIAS).length",
+  },
+  {
+    regra: "Repasse para outro analista não é resposta",
+    de: "p.encerrou === 'resposta');",
+    para: "!p.emAndamento);",
+  },
+  {
+    regra: "Cada analista conta só as passagens dele no SLA",
+    de: "p.analista === analista).map(",
+    para: "p.analista !== null).map(",
+  },
+  {
+    regra: "Cancelamento fecha a passagem na data do cancelamento",
+    de: "fecharPassagem(soData(cancelouEm.data_evento), 'cancelamento')",
+    para: "fecharPassagem(dataReferencia, null)",
+  },
+  {
     regra: 'Cancelar exige o motivo',
     de: "if (!motivo) return { erros: { motivo: 'Diga por que está cancelando",
     para: "if (false) return { erros: { motivo: 'Diga por que está cancelando",
